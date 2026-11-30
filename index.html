@@ -1,0 +1,908 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="컨택트 판독"><meta name="theme-color" content="#1b3a8c">
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="apple-touch-icon.png"><link rel="icon" href="icon-192.png">
+<title>프로펠러 컨택트 판독</title>
+<style>
+/* VOICE: clinical, an inspection record a surveyor can trust, used one-handed on site
+   IDEA: the blue-fit check sheet with three entries: shaft, boss bore, rubbing sheet
+   PICTURE: the photographed surface itself, contact painted green/red with a zone grid
+   COLOUR and TYPE: Prussian blue (marking compound) + bronze, green/red verdicts; IBM Plex Sans KR
+   LAYOUT: sticky 3-tab bar; canvas then actions then result on phone; side panel on desktop */
+:root{color-scheme:light dark;--bg:light-dark(#f3f5f9,#0c1322);--panel:light-dark(#ffffff,#131c30);--ink:light-dark(#0f1a2e,#e6ebf5);--mute:light-dark(#566380,#97a3bd);--line:light-dark(#d8dfea,#263250);--pb:#1b3a8c;--pb2:light-dark(#1b3a8c,#7b9bff);--bronze:#b5803f;--ok:#12a46a;--ng:#d6372b}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif;overflow-x:clip}
+header{background:var(--pb);color:#fff;padding:calc(14px + env(safe-area-inset-top)) max(4vw,14px,env(safe-area-inset-right)) 0}
+.sbar{position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top);background:var(--pb);z-index:8}
+header h1{margin:0;font-size:clamp(20px,3vw,30px);line-height:1.15}
+.tabs{position:sticky;top:env(safe-area-inset-top);z-index:5;background:var(--pb);border-bottom:4px solid var(--bronze);display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:10px max(4vw,14px)}
+.tab{flex-direction:column;gap:2px;font:inherit;border:0;border-radius:8px;background:rgba(255,255,255,.1);color:#dfe6fb;padding:8px 6px;min-height:58px;cursor:pointer;text-align:center;line-height:1.25}
+.tab b{display:block;font-size:15px}.tab span{font-size:13px;font-variant-numeric:tabular-nums}
+.tab.act{background:#fff;color:var(--pb)}
+.tab .ok{color:var(--ok);font-weight:700}.tab .ng{color:#ff8d84;font-weight:700}.tab.act .ng{color:var(--ng)}
+.tab:focus-visible{outline:3px solid var(--bronze);outline-offset:2px}
+.work{display:grid;grid-template-columns:minmax(0,1fr) 370px;gap:18px;padding:16px max(4vw,14px);max-width:1500px;margin:0 auto}
+@media(max-width:900px){.work{grid-template-columns:minmax(0,1fr);padding-top:12px}}
+.stage{background:#0a0f1c;border-radius:10px;padding:8px}
+#cv{display:block;width:100%;height:auto;border-radius:6px;max-height:72vh;object-fit:contain}
+#cv.edit{touch-action:none;cursor:grab}
+.legend{display:flex;flex-wrap:wrap;gap:12px;font-size:13px;color:#c8d0e3;margin:6px 4px 0}
+.legend i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.bar{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
+.bar.four{grid-template-columns:repeat(4,minmax(0,1fr))}
+.bar.five{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media(max-width:480px){.bar.four{grid-template-columns:repeat(2,minmax(0,1fr))}}
+button,.file{font:inherit;font-size:15px;min-height:48px;padding:0 10px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer;display:flex;align-items:center;justify-content:center;text-align:center;line-height:1.2;position:relative}
+button.pri,.file.pri{background:var(--pb);border-color:var(--pb);color:#fff;font-weight:600}
+button.on{background:var(--bronze);border-color:var(--bronze);color:#fff}
+button:disabled{opacity:.4;cursor:default}
+button:focus-visible,input:focus-visible,select:focus-visible,.file:focus-within,summary:focus-visible{outline:3px solid var(--pb2);outline-offset:2px}
+.file{margin:0}
+.file input{position:absolute;opacity:0;width:1px;height:1px}
+.hint{color:var(--mute);font-size:14px;margin:8px 2px 0;min-height:1.4em}
+.side{display:flex;flex-direction:column;gap:12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+.card h2{font-size:16px;margin:0 0 8px}
+.res{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 16px;align-items:end}
+.big{font-size:clamp(46px,7vw,62px);font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
+.big small{font-size:22px;font-weight:600;color:var(--mute)}
+.verdict{display:inline-block;padding:5px 12px;border-radius:99px;font-weight:700;color:#fff;font-size:15px;background:var(--mute)}
+.verdict.ok{background:var(--ok)}.verdict.ng{background:var(--ng)}
+.kv{display:grid;grid-template-columns:auto auto;gap:3px 12px;margin:12px 0 0;font-size:14px}
+.kv dt{color:var(--mute)}.kv dd{margin:0;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.warn{margin:8px 0 0;font-size:14px;color:var(--ng);font-weight:600}
+.total{margin:12px 0 0;padding-top:10px;border-top:1px solid var(--line);font-size:15px;font-weight:600}
+label{display:block;font-size:14px;color:var(--mute);margin:10px 0 4px}
+select,input[type=text],input[type=date],input[type=number]{width:100%;font:inherit;font-size:16px;min-height:46px;padding:0 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+input[type=range]{width:100%;accent-color:var(--pb2);height:32px}
+.row2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg label{flex:1;margin:0;text-align:center;cursor:pointer;position:relative}
+.seg input{position:absolute;opacity:0}
+.seg span{display:block;padding:11px 4px;font-size:14px;color:var(--ink);line-height:1.3}
+.seg input:checked+span{background:var(--pb);color:#fff}
+.seg input:focus-visible+span{outline:3px solid var(--pb2);outline-offset:-3px}
+.refs{display:grid;gap:8px}.ref{display:grid;grid-template-columns:40px minmax(0,1fr) auto;gap:10px;align-items:center}.ref i{width:40px;height:40px;border-radius:8px;border:1px solid var(--line);display:block}.ref b{display:block;font-size:15px}.ref span{font-size:13px;color:var(--mute);font-variant-numeric:tabular-nums}.ref button{min-height:44px;padding:0 14px}.ref button.on{background:var(--bronze);color:#fff;border-color:var(--bronze)}
+.chk{display:flex;gap:8px;align-items:center;color:var(--ink);font-size:15px;margin-top:12px;min-height:40px}.chk input{width:20px;height:20px;accent-color:var(--pb2)}
+.val{float:right;color:var(--ink);font-variant-numeric:tabular-nums}
+details.card summary{font-weight:700;cursor:pointer;min-height:28px;list-style-position:inside}
+.lt{width:100%;border-collapse:collapse;font-size:14px;margin-top:10px}.lt th,.lt td{padding:6px 4px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}.lt th{font-size:12px;color:var(--mute);font-weight:600}.lt td.bad{color:var(--ng);font-weight:700}button.xs{min-height:36px;font-size:13px;padding:0 8px}
+.steps{display:flex;gap:6px;margin:0 0 10px;flex-wrap:wrap}.steps span{font-size:14px;padding:6px 12px;border-radius:99px;background:var(--panel);border:1px solid var(--line);color:var(--mute)}.steps span.on{background:var(--pb);border-color:var(--pb);color:#fff;font-weight:600}
+.viewseg{margin-top:10px}
+.checks{list-style:none;margin:14px 0 0;padding:0;display:grid;gap:6px}.checks li{display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:8px;align-items:center;font-size:15px}
+.checks b{width:18px;height:18px;border-radius:50%;background:var(--line);display:block}.checks li.ok b{background:var(--ok)}.checks li.ng b{background:var(--ng)}.checks em{font-style:normal;color:var(--mute);font-variant-numeric:tabular-nums;font-size:14px}
+details.sub{margin-top:10px}details.sub summary{font-size:14px;color:var(--mute);cursor:pointer;min-height:32px}
+details.card>summary{font-weight:700;font-size:16px}.card h3{font-size:15px;margin:16px 0 6px}
+.small{font-size:13px;color:var(--mute);margin:6px 0 0}
+.notes{max-width:1500px;margin:0 auto;padding:0 max(4vw,14px) calc(40px + env(safe-area-inset-bottom))}
+.notes ol{padding-left:1.3em;max-width:80ch;margin:8px 0 0}.notes li{margin:6px 0}
+.modal{position:fixed;inset:0;background:rgba(5,10,20,.85);display:none;align-items:center;justify-content:center;padding:10px;z-index:9}
+.modal.show{display:flex}
+.modal .box{background:var(--panel);border-radius:10px;padding:12px;max-width:1100px;width:100%;max-height:94vh;overflow:auto}
+.modal img{width:100%;height:auto;display:block;border:1px solid var(--line)}
+.mhead{display:flex;gap:10px;align-items:center;justify-content:space-between;margin-bottom:10px}
+</style></head><body>
+<div class="sbar"></div>
+<header><h1>프로펠러 블루 컨택트 판독기</h1></header>
+<nav class="tabs" id="tabs" aria-label="검사 항목"></nav>
+
+<main class="work">
+<section>
+ <p class="steps" id="steps"><span data-s="1">① 촬영</span><span data-s="2">② 영역 맞추기</span><span data-s="3">③ 결과 확인</span></p>
+ <div class="stage">
+  <canvas id="cv" width="800" height="500" aria-label="판독 이미지"></canvas>
+  <div class="legend"><span><i style="background:#19c37d"></i>진함 1</span><span><i style="background:#8ee06a"></i>조금 희미 0.6</span><span><i style="background:#f0dc3c"></i>많이 희미 0.3</span><span><i style="background:#d6372b"></i>하양 0</span><span><i style="background:#c060b0"></i>그루브 제외</span></div>
+ </div>
+ <div class="seg viewseg">
+  <label><input type="radio" name="view" value="ov" checked><span>판독</span></label>
+  <label><input type="radio" name="view" value="orig"><span>원본</span></label>
+  <label><input type="radio" name="view" value="tbl"><span>확인표</span></label>
+ </div>
+ <div class="bar four" id="mainBar">
+  <label class="file pri">촬영<input id="fCam" type="file" accept="image/*" capture="environment"></label>
+  <label class="file">앨범<input id="fLib" type="file" accept="image/*"></label>
+  <button id="bEdit">영역 맞추기</button>
+  <button id="bPickB2">바탕 찍기</button>
+  <button id="bPickC2" hidden>진한 부분 찍기</button>
+  <button id="bGroove" hidden>그루브 고치기</button>
+ </div>
+ <div class="bar four" id="editBar" hidden>
+  <button id="bAdd">점 추가</button>
+  <button id="bDel">점 삭제</button>
+  <button id="bExc">제외 영역 +</button>
+  <button id="bExcDel">제외 영역 −</button>
+ </div>
+ <p class="hint" id="hint"></p>
+</section>
+
+<aside class="side">
+ <div class="card" aria-live="polite">
+  <h2 id="resTitle">판독 결과</h2>
+  <div class="res"><div class="big" id="pct">–<small>%</small></div><div><span class="verdict" id="verdict">–</span></div></div>
+  <ul class="checks">
+   <li id="cAll"><b></b><span>전체 접촉률</span><em></em></li>
+   <li id="cClu"><b></b><span>국부 비접촉 덩어리</span><em></em></li>
+   <li id="cAx"><b></b><span>축방향 연속 비접촉</span><em></em></li>
+  </ul>
+  <p class="warn" id="warn"></p>
+  <p class="total" id="total"></p>
+  <details class="sub"><summary>세부 수치</summary>
+   <dl class="kv">
+    <dt>합격 기준</dt><dd id="kTarget">–</dd>
+    <dt>최저 구역</dt><dd id="kMin">–</dd>
+    <dt>기준 미달 구역</dt><dd id="kBad">–</dd>
+    <dt>최대 비접촉 덩어리</dt><dd id="kClu">–</dd>
+    <dt>축방향 연속 비접촉</dt><dd id="kAx">–</dd>
+    <dt>접촉 구성</dt><dd id="kArea">–</dd>
+    <dt>계산에서 제외</dt><dd id="kTh">–</dd>
+   </dl>
+  </details>
+ </div>
+
+ <div class="card">
+  <h2>판정 엄격도</h2>
+  <div class="seg">
+   <label><input type="radio" name="strict" value="0"><span>보통</span></label>
+   <label><input type="radio" name="strict" value="1"><span>엄격</span></label>
+   <label><input type="radio" name="strict" value="2"><span>매우 엄격</span></label>
+  </div>
+  <p class="small" id="strictHint"></p>
+  <div class="bar" style="grid-template-columns:repeat(2,minmax(0,1fr))"><button class="pri" id="bReport">종합 보고서</button><button id="bCopy">결과 복사</button></div>
+  <p class="small" id="copyMsg"></p>
+ </div>
+
+ <details class="card">
+  <summary>보고서 정보 <span class="small" id="infoSum"></span></summary>
+  <label for="ship">선박명 / Hull No.</label><input id="ship" type="text" placeholder="예: H.2451">
+  <div class="row2">
+   <div><label for="prop">위치</label><input id="prop" type="text" placeholder="예: No.1 Prop."></div>
+   <div><label for="date">검사일</label><input id="date" type="date"></div>
+  </div>
+  <label for="insp">입회 / 판독자</label><input id="insp" type="text" placeholder="예: 선급 검사관, 선주 감독">
+  <div class="row2">
+   <div><label for="target">전체 합격 기준 %</label><input id="target" type="number" min="0" max="100" value="70" inputmode="decimal"></div>
+   <div><label for="cellT">구역 기준 %</label><input id="cellT" type="number" min="0" max="100" value="50" inputmode="decimal"></div>
+  </div>
+ </details>
+
+ <details class="card" id="learnCard">
+  <summary>학습 데이터 <span class="small" id="learnSum"></span></summary>
+  <p class="small" id="dbState" style="margin:8px 0">저장소에 연결하는 중…</p>
+  <div class="seg">
+   <label><input type="radio" name="lab" value="pass" checked><span>합격</span></label>
+   <label><input type="radio" name="lab" value="fail"><span>불합격<br>(전체 부족)</span></label>
+   <label><input type="radio" name="lab" value="failLocal"><span>불합격<br>(국부 비접촉)</span></label>
+  </div>
+  <div class="row2">
+   <div><label for="inspPct">육안 판정 % (선택)</label><input id="inspPct" type="number" min="0" max="100" step="1" inputmode="decimal" placeholder="예: 85"></div>
+   <div><label for="note">메모 (선택)</label><input id="note" type="text" maxlength="80" placeholder="예: N289 1차"></div>
+  </div>
+  <div class="bar" style="grid-template-columns:minmax(0,1fr)"><button class="pri" id="bSave">이 사진을 학습 데이터로 저장</button></div>
+  <p class="small" id="learnMsg" aria-live="polite"></p>
+  <dl class="kv" id="learnStats"></dl>
+  <div class="bar" style="grid-template-columns:repeat(2,minmax(0,1fr))"><button id="bFit">기준 다시 맞추기</button><button id="bList">목록 보기</button></div>
+  <div class="bar" style="grid-template-columns:repeat(2,minmax(0,1fr))"><button id="bExport">백업 파일 받기</button><label class="file">백업 불러오기<input id="fImport" type="file" accept=".json,application/json"></label></div>
+  <p class="small">학습 데이터(사진이 아닌 색 분포 숫자)는 이 기기 안에만 저장되고 외부로 나가지 않습니다. 다른 기기나 팀원에게 옮길 때는 백업 파일을 쓰세요.</p>
+  <div id="fitOut"></div>
+  <div id="listBox" class="scroll" hidden></div>
+ </details>
+
+ <details class="card">
+  <summary>고급 설정</summary>
+  <p class="small">평소에는 손대지 않아도 됩니다. 설정은 항목(Shaft·Boss·탁본)마다 따로 저장됩니다.</p>
+  <h3>판정 방향</h3>
+  <div class="seg">
+   <label><input type="radio" name="pol" value="blue"><span>청색 묻은 곳 = 접촉</span></label>
+   <label><input type="radio" name="pol" value="clear"><span>청색 없는 곳 = 접촉</span></label>
+  </div>
+  <p class="small" id="polHint"></p>
+  <h3>기준색</h3>
+  <div class="refs">
+   <div class="ref"><i id="swB"></i><div><b>바탕색</b><span id="txB">추정값</span></div><button id="bPickB">찍기</button></div>
+   <div class="ref"><i id="swC"></i><div><b>청색</b><span id="txC">기본 방향</span></div><button id="bPickC">찍기</button></div>
+  </div>
+  <p class="small" id="refHint"></p>
+  <h3>접촉 기준값</h3>
+  <label for="dense"><span id="lDense">진한 접촉 기준</span> <span class="val" id="vDense"></span></label><input id="dense" type="range" min="2" max="60" step="0.5">
+  <label for="mid"><span id="lMid">조금 희미 기준</span> <span class="val" id="vMid"></span></label><input id="mid" type="range" min="1" max="60" step="0.5">
+  <label for="faint"><span id="lFaint">많이 희미 기준</span> <span class="val" id="vFaint"></span></label><input id="faint" type="range" min="1" max="60" step="0.5">
+  <label for="wm">조금 희미 가중치 <span class="val" id="vWm"></span></label><input id="wm" type="range" min="0" max="1" step="0.05">
+  <label for="wf">많이 희미 가중치 <span class="val" id="vWf"></span></label><input id="wf" type="range" min="0" max="1" step="0.05">
+  <label for="smooth">판독 단위 (국부 평균 반경) <span class="val" id="vSmooth"></span></label><input id="smooth" type="range" min="0" max="24">
+  <label class="chk"><input id="hl" type="checkbox"> 반사광 자동 제외</label>
+  <label class="chk"><input id="groove" type="checkbox"> 오일 그루브 자동 제외</label>
+  <label for="gw">그루브 최대 폭 (검사 영역 대비) <span class="val" id="vGw"></span></label><input id="gw" type="range" min="0.5" max="5" step="0.5">
+  <h3>국부 비접촉 한도</h3>
+  <label for="clusterMax">비접촉 덩어리 (면적 대비) <span class="val" id="vClu"></span></label><input id="clusterMax" type="range" min="1" max="30" step="0.5">
+  <label for="axialMax">축방향 연속 비접촉 (길이 대비) <span class="val" id="vAx"></span></label><input id="axialMax" type="range" min="5" max="100" step="1">
+  <h3>검사 영역과 구역</h3>
+  <div class="seg">
+   <label><input type="radio" name="shape" value="poly"><span>다각형</span></label>
+   <label><input type="radio" name="shape" value="ring"><span>원형 링</span></label>
+  </div>
+  <div class="row2">
+   <div><label for="rows" id="lRows">구역 행</label><input id="rows" type="number" min="1" max="12" inputmode="numeric"></div>
+   <div><label for="cols" id="lCols">구역 열</label><input id="cols" type="number" min="1" max="24" inputmode="numeric"></div>
+  </div>
+ </details>
+</aside>
+</main>
+
+
+<section class="notes">
+<details class="card"><summary>현장 촬영 요령</summary>
+<ol>
+<li>표면에 수직으로, 화면을 가득 채워 찍습니다. 테이퍼 곡면은 가장자리가 작게 찍히므로 0°·90°·180°·270° 방위별로 나눠 찍거나 탁본으로 판독하는 편이 정확합니다.</li>
+<li>플래시 반사광은 비접촉으로 잘못 판정될 수 있습니다. 확산광을 쓰거나 반사 부위를 제외 영역으로 빼 주세요.</li>
+<li>키홈, 오일홈, 모따기 부위는 제외 영역으로 지정합니다.</li>
+<li>판정은 사진 속 <b>맨 바탕색</b>(청색 없는 플랜지 끝면·나사부·종이 여백)과의 색차로 합니다. 조명과 화이트밸런스가 사진마다 달라서, 바탕이 화면 가장자리에 조금 들어오게 찍고 [바탕색 찍기]로 지정해야 결과가 안정됩니다.</li>
+<li>오일 그루브(가늘고 긴 흰 줄)는 자동으로 계산에서 뺍니다. 넓은 흰 띠는 실제 비접촉일 수 있어 빼지 않으니, 그루브인데 남아 있으면 제외 영역으로 지정하세요.</li>
+<li>합격 기준은 적용 선급 규칙과 사양서 값으로 입력하세요. 기본값 70%는 예시입니다.</li>
+<li>보고서에는 원본 사진의 SHA-256 지문과 모든 설정값이 남습니다. 같은 사진과 같은 설정이면 누가 계산해도 같은 값이 나옵니다.</li>
+<li>사진은 이 화면을 닫으면 사라집니다. 판독이 끝나면 종합 보고서 이미지를 저장하세요.</li>
+</ol></details>
+</section>
+
+<div class="modal" id="modal" role="dialog" aria-modal="true" aria-label="종합 보고서">
+ <div class="box">
+  <div class="mhead"><span class="small" style="margin:0" id="dlMsg">[파일로 저장]을 누르면 사진 앱이나 파일 앱에 저장할 수 있습니다. 이미지를 길게 눌러도 저장됩니다.</span><span style="display:flex;gap:8px"><button class="pri" id="bDl" hidden>파일로 저장</button><button id="bModalClose">닫기</button></span></div>
+  <img id="repImg" alt="종합 판독 보고서 이미지">
+ </div>
+</div>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const cv=$('#cv'),ctx=cv.getContext('2d');
+const MAXS=1400,F='system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif';
+const MAT={bronze:[74,-1,11],steel:[50,-3,0],paper:[86,2,6.5]};
+const MATN={bronze:'청동 바탕',steel:'강재 바탕',paper:'종이 바탕'};
+const MATP={bronze:{lw:.25,dir:[0,-.2,-1],autoB:false},steel:{lw:.25,dir:[0,-.2,-1],autoB:false},paper:{lw:1,dir:[-.8,0,-.6],autoB:true}};
+const LOCDEF={wm:.6,wf:.3,groove:false,gw:3,clusterMax:5,axialMax:20,fine:40,lowK:.7};
+const TABS=[
+ {key:'shaft',label:'Shaft',sub:'테이퍼 외면',mat:'steel',set:Object.assign({pol:'blue',shape:'poly',dense:10,mid:7,faint:4,smooth:6,hl:true,rows:4,cols:3},LOCDEF),
+  hint:'바탕색은 사진 속 나사부처럼 청색이 없는 맨 강재를 찍으세요.'},
+ {key:'boss',label:'Boss',sub:'보스 내면',mat:'bronze',set:Object.assign({},LOCDEF,{pol:'blue',shape:'ring',dense:10,mid:7,faint:4,smooth:6,hl:true,rows:3,cols:8,axialMax:70}),
+  hint:'바탕색은 보스 끝면(플랜지)처럼 청색이 묻지 않은 청동을 찍으세요. 사진에 플랜지가 조금 들어오게 찍으면 정확해집니다.'},
+ {key:'rub',label:'탁본',sub:'탁본 성적서',mat:'paper',set:Object.assign({},LOCDEF,{pol:'blue',shape:'poly',dense:25,mid:16,faint:8,smooth:0,hl:false,rows:4,cols:2,groove:true}),
+  hint:'탁본은 찍지 않아도 검사 영역에서 가장 밝은 종이(오일 그루브 자리)를 바탕으로 자동으로 잡습니다. 그늘진 곳이 있으면 밝은 여백을 직접 찍으세요.'}
+];
+TABS.forEach(T=>{T.img=null;T.roi=null;T.ring=null;T.excls=[];T.refB=null;T.refC=null;T.res=null;T.maskDirty=true;});
+let ai=1,edit=false,sel=null,drag=false,pick=null,raf=0,gEdit=false;
+const cur=()=>TABS[ai];
+const KEY='pcontact8',SETK=['pol','shape','dense','mid','faint','wm','wf','groove','gw','clusterMax','axialMax','lowK','smooth','hl','rows','cols'];
+try{const s=JSON.parse(localStorage.getItem(KEY)||'{}');(s.tabs||[]).forEach((x,i)=>{SETK.forEach(k=>{if(x&&x[k]!=null)TABS[i].set[k]=x[k];});});
+ ['ship','prop','insp','target','cellT'].forEach(k=>{if(s[k]!=null)$('#'+k).value=s[k];});}catch(_){}
+function save(){try{const o={tabs:TABS.map(T=>T.set)};['ship','prop','insp','target','cellT'].forEach(k=>o[k]=$('#'+k).value);localStorage.setItem(KEY,JSON.stringify(o));}catch(_){}}
+function poly(x,p){x.beginPath();p.forEach((q,i)=>i?x.lineTo(q[0],q[1]):x.moveTo(q[0],q[1]));x.closePath();}
+
+/* ---------- image + colour ---------- */
+const LIN=new Float32Array(256);for(let i=0;i<256;i++){const c=i/255;LIN[i]=c>0.04045?((c+0.055)/1.055)**2.4:c/12.92;}
+const fl=t=>t>0.008856?Math.cbrt(t):7.787*t+16/116;
+function loadImage(T,img,name,h,preset){
+ const iw=img.naturalWidth||img.width,ih=img.naturalHeight||img.height,s=Math.min(1,MAXS/Math.max(iw,ih));
+ const W=T.W=Math.round(iw*s),H=T.H=Math.round(ih*s),o=document.createElement('canvas');o.width=W;o.height=H;
+ const x=o.getContext('2d',{willReadFrequently:true});x.drawImage(img,0,0,W,H);
+ T.orig=o;T.src=x.getImageData(0,0,W,H);T.img=true;T.fname=name;T.hash=h;T.excls=[];T.maskDirty=true;
+ T.refB=preset&&preset.B||null;T.refC=preset&&preset.C||null;T.gAdd=[];T.gDel=[];
+ defaultGeom(T,preset);precompute(T);if(!preset&&T.mat==='paper')autoRoi(T);run(T);
+}
+function defaultGeom(T,p){
+ const W=T.W,H=T.H,m=Math.min(W,H);
+ T.roi=p&&p.roi||[[W*.1,H*.1],[W*.9,H*.1],[W*.9,H*.9],[W*.1,H*.9]];
+ T.ring=p&&p.ring||{cx:W/2,cy:H/2,rx:m*.45,ry:m*.45,ix:m*.17,iy:m*.17};
+}
+function autoRoi(T){ /* find the blue rubbing on the photo and frame it */
+ const s=4,gw=Math.floor(T.W/s),gh=Math.floor(T.H/s),g=new Uint8Array(gw*gh);
+ for(let y=0;y<gh;y++)for(let x=0;x<gw;x++){const i=(y*s)*T.W+x*s;if(T.B[i]<-1.5&&T.L[i]<92&&T.A[i]>-12&&T.B[i]<T.A[i]*0.3)g[y*gw+x]=1;}
+ /* close small gaps (white grooves, speckle) */
+ const cl=new Uint8Array(gw*gh),R=6;for(let y=0;y<gh;y++)for(let x=0;x<gw;x++){let c=0,t=0;for(let dy=-R;dy<=R;dy++)for(let dx=-R;dx<=R;dx++){const yy=y+dy,xx=x+dx;if(yy<0||yy>=gh||xx<0||xx>=gw)continue;t++;c+=g[yy*gw+xx];}cl[y*gw+x]=c>t*.3?1:0;}
+ const lab=new Int32Array(gw*gh);let best=[],id=0;
+ for(let i0=0;i0<gw*gh;i0++){if(!cl[i0]||lab[i0])continue;id++;lab[i0]=id;const st=[i0],px=[];while(st.length){const c=st.pop();px.push(c);const y=(c/gw)|0,x=c-y*gw;
+   for(const[dx,dy]of[[1,0],[-1,0],[0,1],[0,-1]]){const xx=x+dx,yy=y+dy;if(xx<0||yy<0||xx>=gw||yy>=gh)continue;const q=yy*gw+xx;if(cl[q]&&!lab[q]){lab[q]=id;st.push(q);}}}
+  if(px.length>best.length)best=px;}
+ if(best.length<gw*gh*.05)return;
+ let a=[1e9,0],b=[-1e9,0],c=[-1e9,0],d=[1e9,0],cx=0,cy=0;const P=[[0,0],[0,0],[0,0],[0,0]];
+ best.forEach(q=>{const y=(q/gw)|0,x=q-y*gw;cx+=x;cy+=y;if(x+y<a[0]){a=[x+y];P[0]=[x,y];}if(x-y>b[0]){b=[x-y];P[1]=[x,y];}if(x+y>c[0]){c=[x+y];P[2]=[x,y];}if(x-y<d[0]){d=[x-y];P[3]=[x,y];}});
+ cx/=best.length;cy/=best.length;
+ T.roi=P.map(([x,y])=>[(x+(cx-x)*.03)*s,(y+(cy-y)*.03)*s]);T.autoRoi=true;
+}
+function precompute(T){
+ const n=T.W*T.H,d=T.src.data;T.L=new Float32Array(n);T.A=new Float32Array(n);T.B=new Float32Array(n);T.hi=new Uint8Array(n);
+ for(let i=0,p=0;i<n;i++,p+=4){
+  const r=LIN[d[p]],g=LIN[d[p+1]],b=LIN[d[p+2]];
+  const X=(0.4124*r+0.3576*g+0.1805*b)/0.9505,Y=0.2126*r+0.7152*g+0.0722*b,Z=(0.0193*r+0.1192*g+0.9505*b)/1.089;
+  const fx=fl(X),fy=fl(Y),fz=fl(Z);T.L[i]=116*fy-16;T.A[i]=500*(fx-fy);T.B[i]=200*(fy-fz);
+  const mx=Math.max(d[p],d[p+1],d[p+2]),mn=Math.min(d[p],d[p+1],d[p+2]);
+  T.hi[i]=mx>217&&(mx-mn)/mx<0.22?1:0;
+ }
+}
+function sample(T,q){
+ const R=Math.max(4,Math.round(Math.max(T.W,T.H)*0.012)),x0=Math.round(q[0]),y0=Math.round(q[1]),d=T.src.data;
+ let n=0,L=0,a=0,b=0,r=0,g=0,bl=0;
+ for(let y=Math.max(0,y0-R);y<=Math.min(T.H-1,y0+R);y++)for(let x=Math.max(0,x0-R);x<=Math.min(T.W-1,x0+R);x++){
+  if((x-x0)**2+(y-y0)**2>R*R)continue;const i=y*T.W+x;n++;L+=T.L[i];a+=T.A[i];b+=T.B[i];r+=d[i*4];g+=d[i*4+1];bl+=d[i*4+2];}
+ n=n||1;return{lab:[L/n,a/n,b/n],rgb:[r/n|0,g/n|0,bl/n|0]};
+}
+function buildMask(T){
+ const W=T.W,H=T.H,c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d',{willReadFrequently:true});
+ x.fillStyle='#fff';
+ if(T.set.shape==='ring'){const g=T.ring;x.beginPath();x.ellipse(g.cx,g.cy,g.rx,g.ry,0,0,7);x.fill();x.fillStyle='#000';x.beginPath();x.ellipse(g.cx,g.cy,g.ix,g.iy,0,0,7);x.fill();}
+ else{poly(x,T.roi);x.fill();}
+ x.fillStyle='#000';T.excls.forEach(p=>{poly(x,p);x.fill();});
+ const d=x.getImageData(0,0,W,H).data,m=new Uint8Array(W*H);let x0=W,y0=H,x1=-1,y1=-1;
+ for(let y=0;y<H;y++)for(let xx=0;xx<W;xx++){const i=y*W+xx;if(d[i*4]>127){m[i]=1;if(xx<x0)x0=xx;if(xx>x1)x1=xx;if(y<y0)y0=y;if(y>y1)y1=y;}}
+ T.mask=m;T.bbox=x1<0?null:[x0,y0,x1+1,y1+1];T.maskDirty=false;
+}
+function box(a,W,H,r){
+ const t=new Float32Array(a.length),o=new Float32Array(a.length);
+ for(let y=0;y<H;y++){let s=0;const row=y*W;for(let x=0;x<Math.min(r,W);x++)s+=a[row+x];
+  for(let x=0;x<W;x++){if(x+r<W)s+=a[row+x+r];if(x-r-1>=0)s-=a[row+x-r-1];t[row+x]=s;}}
+ for(let x=0;x<W;x++){let s=0;for(let y=0;y<Math.min(r,H);y++)s+=t[y*W+x];
+  for(let y=0;y<H;y++){if(y+r<H)s+=t[(y+r)*W+x];if(y-r-1>=0)s-=t[(y-r-1)*W+x];o[y*W+x]=s;}}
+ return o;
+}
+function refs(T){
+ const P=MATP[T.mat];let B;
+ if(T.refB)B=sample(T,T.refB);
+ else if(P.autoB&&T.mask){const h=new Uint32Array(201);let N=0;
+  for(let i=0;i<T.mask.length;i++)if(T.mask[i]){h[Math.max(0,Math.min(200,Math.round(T.L[i]*2)))]++;N++;}
+  let acc=0,cut=200;for(let k=200;k>=0;k--){acc+=h[k];if(acc>=N*.03){cut=k;break;}}
+  let n=0,L=0,a=0,b=0;for(let i=0;i<T.mask.length;i++)if(T.mask[i]&&Math.round(T.L[i]*2)>=cut){n++;L+=T.L[i];a+=T.A[i];b+=T.B[i];}
+  B=n?{lab:[L/n,a/n,b/n],rgb:null,auto:true}:{lab:MAT[T.mat],rgb:null};}
+ else B={lab:MAT[T.mat],rgb:null};
+ const C=T.refC?sample(T,T.refC):null;let u=P.dir.slice();
+ if(C){const v=[(C.lab[0]-B.lab[0])*P.lw,C.lab[1]-B.lab[1],C.lab[2]-B.lab[2]];if(Math.hypot(...v)>3)u=v;}
+ const nn=Math.hypot(...u);u=u.map(v=>v/nn);return{B,C,u,lw:P.lw};
+}
+function runs1(m,W,H,horiz){
+ const out=new Uint16Array(W*H);
+ if(horiz){for(let y=0;y<H;y++){let x=0;while(x<W){if(!m[y*W+x]){x++;continue;}let e=x;while(e<W&&m[y*W+e])e++;const L=Math.min(65535,e-x);for(let k=x;k<e;k++)out[y*W+k]=L;x=e;}}}
+ else{for(let x=0;x<W;x++){let y=0;while(y<H){if(!m[y*W+x]){y++;continue;}let e=y;while(e<H&&m[e*W+x])e++;const L=Math.min(65535,e-y);for(let k=y;k<e;k++)out[k*W+x]=L;y=e;}}}
+ return out;
+}
+const STRICT={paper:[[20,13,6],[25,16,8],[30,20,10]],metal:[[8,5.5,3],[10,7,4],[13,9,5]]},SNAME=['보통','엄격','매우 엄격'];
+const presets=T=>STRICT[T.mat==='paper'?'paper':'metal'];
+const wOf=(L,S)=>L===3?1:L===2?+S.wm:L===1?+S.wf:0;
+function medWin(f,r){const n=f.length,o=new Float32Array(n),buf=[];for(let i=0;i<n;i++){buf.length=0;for(let j=Math.max(0,i-r);j<=Math.min(n-1,i+r);j++)buf.push(f[j]);buf.sort((a,b)=>a-b);o[i]=buf[buf.length>>1];}return o;}
+function lfit(P){let n=P.length,sx=0,sy=0,sxx=0,sxy=0;P.forEach(p=>{sx+=p[0];sy+=p[1];sxx+=p[0]*p[0];sxy+=p[0]*p[1];});const d=n*sxx-sx*sx;const s=d?((n*sxy-sx*sy)/d):0;return{s,c:(sy-s*sx)/n};}
+function detectGrooves(T,sc,valid,faint){
+ const W=T.W,[x0,y0,x1,y1]=T.bbox,out={};
+ for(const vert of [false,true]){
+  const a0=vert?y0:x0,a1=vert?y1:x1,b0=vert?x0:y0,b1=vert?x1:y1,ext=b1-b0,K=8,sw=(a1-a0)/K,w=Math.max(3,Math.round(ext*.015)),Lb=b1-b0,pts=[];
+  for(let s=0;s<K;s++){const sa=Math.floor(a0+s*sw),sb=Math.floor(a0+(s+1)*sw),f=new Float32Array(Lb);
+   for(let bi=0;bi<Lb;bi++){let tot=0,wh=0;const b=b0+bi;for(let a=sa;a<sb;a+=2){const i=vert?a*W+b:b*W+a;if(!valid[i])continue;tot++;if(sc[i]<faint)wh++;}f[bi]=tot>(sb-sa)/2*.3?wh/tot:0;}
+   const bg=medWin(f,4*w);let i=0;
+   while(i<Lb){if(f[i]>=.35&&f[i]-bg[i]>=.18){let j=i,mx=0;while(j<Lb&&f[j]>=.35&&f[j]-bg[j]>=.18){mx=Math.max(mx,f[j]);j++;}if(j-i<=w)pts.push({s,a:(sa+sb)/2,b:b0+(i+j-1)/2,w:j-i,f:mx});i=j;}else i++;}}
+  const used=new Set(),lines=[],tol=Math.max(3,ext*.012);
+  pts.sort((p,q)=>p.s-q.s||p.b-q.b);
+  pts.forEach((p,pi)=>{if(used.has(pi))return;const ch=[pi];
+   for(let s=p.s+1;s<K;s++){const cs=ch.map(c=>pts[c]);let pred=cs[cs.length-1].b;if(cs.length>=2){const L=lfit(cs.map(q=>[q.a,q.b]));pred=L.s*(a0+(s+.5)*sw)+L.c;}
+    let best=-1,bd=1e9;pts.forEach((q,qi)=>{if(q.s!==s||used.has(qi))return;const d=Math.abs(q.b-pred);if(d<=tol*(cs.length>=2?1:2.5)&&d<bd){bd=d;best=qi;}});if(best>=0)ch.push(best);}
+   if(ch.length>=.75*K){const cs=ch.map(c=>pts[c]),L=lfit(cs.map(q=>[q.a,q.b]));let res=0;cs.forEach(q=>res=Math.max(res,Math.abs(L.s*q.a+L.c-q.b)));
+    const ang=Math.atan(L.s)*180/Math.PI,st=cs.reduce((t,q)=>t+q.f,0)/cs.length;
+    if(res<=tol&&Math.abs(ang)<=8&&st>=.45){ch.forEach(c=>used.add(c));const ws=cs.map(q=>q.w).sort((a,b)=>a-b);lines.push({vert,s:L.s,c:L.c,w:ws[ws.length>>1],n:ch.length,ang,st});}}});
+  let L2=lines;if(L2.length){const ms=L2.map(l=>l.ang).sort((a,b)=>a-b),med=ms[ms.length>>1];L2=L2.filter(l=>Math.abs(l.ang-med)<=5);}
+  L2.sort((p,q)=>q.st*q.n-p.st*p.n);const kept=[],mid=(a0+a1)/2;
+  L2.forEach(l=>{const pm=l.s*mid+l.c;if(pm-b0<.02*ext||b1-pm<.02*ext)return;if(kept.every(k=>Math.abs(pm-(k.s*mid+k.c))>Math.max(.03*ext,2.5*Math.max(l.w,k.w,3))))kept.push(l);});
+  out[vert]=kept;}
+ const vert=out[true].length>out[false].length;return{vert,lines:out[vert]};
+}
+function fitGrooveAt(T,px,py){ /* user tapped a missed groove: find the straight white line through/near the tap */
+ const W=T.W,sc=T._sc0,va=T._va0,faint=T._faint,lim=T._faint*2,[x0,y0,x1,y1]=T.bbox;if(!sc)return null;
+ let best=null;
+ for(const vert of (T.gVert==null?[false,true]:[T.gVert])){
+  const a0=vert?y0:x0,a1=vert?y1:x1,ta=vert?py:px,tb=vert?px:py;
+  for(let s=-.12;s<=.12001;s+=.004)for(let d=-15;d<=15;d++){const c=tb+d-s*ta;let tot=0,wh=0;
+   for(let a=a0;a<a1;a+=3){const b=Math.round(s*a+c),i=vert?a*W+b:b*W+a;if(b<0||i<0||i>=va.length||!va[i])continue;tot++;if(sc[i]<lim)wh++;}
+   if(tot>(a1-a0)/3*.4){const f=wh/tot;if(!best||f>best.f)best={vert,s,c,f};}}}
+ if(!best||best.f<.15)return null;
+ const fr=off=>{let tot=0,wh=0;const a0=best.vert?y0:x0,a1=best.vert?y1:x1;for(let a=a0;a<a1;a+=3){const b=Math.round(best.s*a+best.c+off),i=best.vert?a*W+b:b*W+a;if(i<0||i>=va.length||!va[i])continue;tot++;if(sc[i]<lim)wh++;}return tot?wh/tot:0;};
+ let lo=0,hi=0;while(lo>-15&&fr(lo-1)>=best.f*.5)lo--;while(hi<15&&fr(hi+1)>=best.f*.5)hi++;
+ return{vert:best.vert,s:best.s,c:best.c+(lo+hi)/2,w:Math.max(3,hi-lo+1)};
+}
+function boxHz(a,W,H,r){const o=new Float32Array(a.length);for(let y=0;y<H;y++){let s=0,c=0;const row=y*W;for(let x=0;x<Math.min(r,W);x++){s+=a[row+x];c++;}
+ for(let x=0;x<W;x++){if(x+r<W){s+=a[row+x+r];c++;}if(x-r-1>=0){s-=a[row+x-r-1];c--;}o[row+x]=s/c;}}return o;}
+function boxV(a,W,H,r){const o=new Float32Array(a.length);for(let x=0;x<W;x++){let s=0,c=0;for(let y=0;y<Math.min(r,H);y++){s+=a[y*W+x];c++;}
+ for(let y=0;y<H;y++){if(y+r<H){s+=a[(y+r)*W+x];c++;}if(y-r-1>=0){s-=a[(y-r-1)*W+x];c--;}o[y*W+x]=s/c;}}return o;}
+function close1(m,W,H,k,vert){const r=k>>1,f=new Float32Array(m.length);for(let i=0;i<m.length;i++)f[i]=m[i];
+ const d=vert?boxV(f,W,H,r):boxHz(f,W,H,r),dl=new Float32Array(m.length);for(let i=0;i<m.length;i++)dl[i]=d[i]>0?1:0;
+ const e=vert?boxV(dl,W,H,r):boxHz(dl,W,H,r),o=new Uint8Array(m.length);for(let i=0;i<m.length;i++)o[i]=e[i]>=.999?1:0;return o;}
+function run(T){
+ if(!T.img)return;if(T.maskDirty)buildMask(T);
+ const W=T.W,H=T.H,n=W*H,S=T.set,mask=T.mask,{B,C,u,lw}=refs(T),b0=B.lab;
+ const valid=new Float32Array(n),sc=new Float32Array(n);let ex=0,mA=0;
+ const paper=T.mat==='paper';
+ /* paper: photos are often lit unevenly (shadow at one end). Estimate the bare-paper brightness locally
+    from the brightest pixels of each block (grooves and paper show up in every band) and judge against that. */
+ /* paper: judge by red-channel optical density against the LOCAL bare-paper white.
+    Prussian blue absorbs red light most, and density = log(white/measured) does not change when the
+    photo is brighter, darker, shadowed at one end or tinted by the lamp, so readings hold across shooting conditions. */
+ let Rw=null,shotWhite=null,clipN=0,cntN=0;const d=T.src.data;
+ if(paper&&T.bbox){const[x0,y0,x1,y1]=T.bbox,bw=x1-x0,bh=y1-y0,nx=6,ny=Math.max(3,Math.round(nx*bh/bw)),gx=bw/nx,gy=bh/ny,G=new Float32Array(nx*ny).fill(NaN);
+  let gAll=[];
+  for(let j=0;j<ny;j++)for(let k=0;k<nx;k++){const h=new Uint32Array(256);let N=0;
+   for(let y=Math.floor(y0+j*gy);y<Math.min(H,Math.floor(y0+(j+1)*gy));y+=2)for(let x=Math.floor(x0+k*gx);x<Math.min(W,Math.floor(x0+(k+1)*gx));x+=2){const i=y*W+x;if(!mask[i]||T.A[i]<-12)continue;h[d[i*4]]++;N++;}
+   if(N<50)continue;let acc=0;for(let q=255;q>=0;q--){acc+=h[q];if(acc>=N*.03){G[j*nx+k]=LIN[q];gAll.push(LIN[q]);break;}}}
+  gAll.sort((a,b)=>a-b);const gW=gAll.length?gAll[Math.floor(gAll.length*.9)]:1,D=new Float32Array(nx*ny);shotWhite=gW;
+  for(let j=0;j<ny;j++)for(let k=0;k<nx;k++){let m=-1;for(let dk=-1;dk<=1;dk++){const c=k+dk;if(c<0||c>=nx)continue;const v=G[j*nx+c];if(v===v&&v>m)m=v;}
+   D[j*nx+k]=Math.max(gW*.25,Math.min(gW*1.05,m<0?gW:m));}
+  const E=new Float32Array(nx*ny);for(let j=0;j<ny;j++)for(let k=0;k<nx;k++){let s2=0,c2=0;for(let dj=-1;dj<=1;dj++)for(let dk=-1;dk<=1;dk++){const a=j+dj,c=k+dk;if(a<0||a>=ny||c<0||c>=nx)continue;s2+=D[a*nx+c];c2++;}E[j*nx+k]=s2/c2;}
+  Rw=(x,y)=>{let fx=(x-x0)/gx-.5,fy=(y-y0)/gy-.5;fx=Math.max(0,Math.min(nx-1,fx));fy=Math.max(0,Math.min(ny-1,fy));const k0=Math.floor(fx),j0=Math.floor(fy),k1=Math.min(nx-1,k0+1),j1=Math.min(ny-1,j0+1),tx=fx-k0,ty=fy-j0;
+   return (E[j0*nx+k0]*(1-tx)+E[j0*nx+k1]*tx)*(1-ty)+(E[j1*nx+k0]*(1-tx)+E[j1*nx+k1]*tx)*ty;};
+  if(T.refB){const q=T.refB,r0=LIN[Math.round(sample(T,q).rgb[0])],loc=Rw(q[0],q[1]),f=r0/loc;if(f>0.3&&f<3){const R0=Rw;Rw=(x,y)=>R0(x,y)*f;}}
+ }
+ for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=y*W+x;if(!mask[i])continue;mA++;if((S.hl&&T.hi[i])||(paper&&T.A[i]<-12)){ex++;continue;}valid[i]=1;
+  if(Rw){cntN++;if(d[i*4]>=252&&d[i*4+2]>=252)clipN++;const r=Math.max(.004,LIN[d[i*4]]);sc[i]=Math.min(79,Math.max(-10,60*Math.log10(Rw(x,y)/r)));}
+  else sc[i]=lw*(T.L[i]-b0[0])*u[0]+(T.A[i]-b0[1])*u[1]+(T.B[i]-b0[2])*u[2];}
+ const rel=T.mat==='paper',wf=+S.wf,bl=S.pol==='blue';
+ /* paper: thresholds are % of this sheet's own deep blue (90th percentile), so light and dark rubbings read alike */
+ let p90=0;{const h=new Uint32Array(400);let N=0;for(let i=0;i<n;i++)if(valid[i]){h[Math.max(0,Math.min(399,Math.round((sc[i]+20)*4)))]++;N++;}
+  let acc=0;for(let k=0;k<400;k++){acc+=h[k];if(acc>=N*.9){p90=k/4-20;break;}}}
+ let refD=null;if(rel&&T.refC){const q=T.refC,R=Math.max(4,Math.round(Math.max(W,H)*.012));let sm2=0,c2=0;
+  for(let y=Math.max(0,Math.round(q[1])-R);y<=Math.min(H-1,Math.round(q[1])+R);y++)for(let x=Math.max(0,Math.round(q[0])-R);x<=Math.min(W-1,Math.round(q[0])+R);x++){const i=y*W+x;if(valid[i]){sm2+=sc[i];c2++;}}
+  if(c2&&sm2/c2>3){refD=sm2/c2;p90=refD;}}
+ const tv=v=>rel?+v/100*p90:+v,dense=tv(S.dense),mid=Math.min(tv(S.mid),dense),faint=Math.min(tv(S.faint),mid);
+ /* oil grooves: ALWAYS straight lines. Found per strip as thin white peaks, then accepted only when the peaks
+    line up on one straight line across most of the sheet, are parallel to the other grooves, and are not duplicates. */
+ const groove=new Uint8Array(n);let gr=0,axialV=true;T.gLines=[];
+ if(T.bbox){const bw=T.bbox[2]-T.bbox[0],bh=T.bbox[3]-T.bbox[1];axialV=bh>=bw;
+  if(S.groove&&S.shape!=='ring'){
+   T._sc0=sc.slice();T._va0=valid.slice();T._faint=faint;
+   const det=detectGrooves(T,sc,valid,faint);let vert=det.vert;
+   if(T.gAdd&&T.gAdd.length)vert=T.gAdd[0].vert;
+   let lines=det.lines.filter(L=>L.vert===vert&&!(T.gDel||[]).some(d=>d.vert===vert&&Math.abs(L.s*d.a+L.c-d.b)<=Math.max(8,L.w)));
+   lines=lines.map(L=>Object.assign({auto:true},L)).concat((T.gAdd||[]).filter(L=>L.vert===vert).map(L=>Object.assign({auto:false},L)));
+   T.gLines=lines;T.gVert=vert;
+   if(lines.length){axialV=!vert;
+    for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=y*W+x;if(!valid[i])continue;const a=vert?y:x,b=vert?x:y;
+     for(const L of lines)if(Math.abs(b-(L.s*a+L.c))<=L.w/2+1.5){groove[i]=1;break;}}
+    for(let i=0;i<n;i++)if(groove[i]){valid[i]=0;sc[i]=0;gr++;}}
+  }}
+ let sm=sc;const r=Math.round(+S.smooth);
+ if(r>0){const num=box(sc,W,H,r),den=box(valid,W,H,r);sm=new Float32Array(n);for(let i=0;i<n;i++)if(valid[i])sm[i]=num[i]/den[i];}
+ const lev=new Uint8Array(n);let A=0,Wt=0;
+ for(let i=0;i<n;i++)if(valid[i]){A++;let L=sm[i]>=dense?3:sm[i]>=mid?2:sm[i]>=faint?1:0;if(!bl)L=3-L;lev[i]=L;Wt+=wOf(L,S);}
+ const R=Math.max(1,Math.min(12,Math.round(S.rows)||1)),Q=Math.max(1,Math.min(24,Math.round(S.cols)||1)),cells=[];
+ const ring=S.shape==='ring',g=T.ring,polar=(x,y)=>{const dx=x-g.cx,dy=y-g.cy,ro=Math.hypot(dx/g.rx,dy/g.ry),ri=Math.hypot(dx/g.ix,dy/g.iy);if(ro===0||ri===0)return null;
+  let s=(1-1/ri)/(1/ro-1/ri);s=Math.min(.9999,Math.max(0,s));let th=Math.atan2(dy/g.ry,dx/g.rx)+Math.PI/2;if(th<0)th+=2*Math.PI;return[s,th/(2*Math.PI)];};
+ let FR,FQ,cs=0,fa,fw,fz;
+ if(ring){
+  const ca=new Float64Array(R*Q),cc=new Float64Array(R*Q);FR=10;FQ=32;fa=new Float64Array(FR*FQ);fw=new Float64Array(FR*FQ);fz=new Float64Array(FR*FQ);
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=y*W+x;if(!valid[i])continue;const p=polar(x,y);if(!p)continue;const w=wOf(lev[i],S);
+   const j=Math.floor(p[0]*R),k=Math.min(Q-1,Math.floor(p[1]*Q));ca[j*Q+k]++;cc[j*Q+k]+=w;
+   const fj=Math.floor(p[0]*FR),fk=Math.min(FQ-1,Math.floor(p[1]*FQ));fa[fj*FQ+fk]++;fw[fj*FQ+fk]+=w;if(lev[i]===0)fz[fj*FQ+fk]++;}
+  for(let j=0;j<R;j++)for(let k=0;k<Q;k++){const a=ca[j*Q+k];cells.push({j,k,pct:a>40?100*cc[j*Q+k]/a:null});}
+ }else if(T.bbox){
+  const[x0,y0,x1,y1]=T.bbox,cw=(x1-x0)/Q,ch=(y1-y0)/R;
+  for(let j=0;j<R;j++)for(let k=0;k<Q;k++){const ax=Math.floor(x0+k*cw),bx=Math.floor(x0+(k+1)*cw),ay=Math.floor(y0+j*ch),by=Math.floor(y0+(j+1)*ch);let a=0,c=0;
+   for(let y=ay;y<by;y++)for(let x=ax;x<bx;x++){const i=y*W+x;if(valid[i]){a++;c+=wOf(lev[i],S);}}
+   cells.push({j,k,ax,ay,bx,by,pct:a>0.15*(bx-ax)*(by-ay)?100*c/a:null});}
+  cs=Math.min(x1-x0,y1-y0)/T.set.fine;FR=Math.max(1,Math.ceil((y1-y0)/cs));FQ=Math.max(1,Math.ceil((x1-x0)/cs));fa=new Float64Array(FR*FQ);fw=new Float64Array(FR*FQ);fz=new Float64Array(FR*FQ);
+  for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){const i=y*W+x;if(!valid[i])continue;const fj=Math.min(FR-1,Math.floor((y-y0)/cs)),fk=Math.min(FQ-1,Math.floor((x-x0)/cs));fa[fj*FQ+fk]++;fw[fj*FQ+fk]+=wOf(lev[i],S);if(lev[i]===0)fz[fj*FQ+fk]++;}
+ }
+ const loc=localMetrics(fa,fw,fz,FR||0,FQ||0,ring?30:0.15*cs*cs,ring,ring?true:axialV,+S.lowK);
+ T.res={shot:paper?{clip:cntN?100*clipN/cntN:0,white:shotWhite}:null,p90,thrD:dense,thrM:mid,thrF:faint,A,C:Wt,pct:A?100*Wt/A:0,cells,lev,valid,sc,groove,grPct:mA?100*gr/mA:0,R,Q,exPct:mA?100*ex/mA:0,B,Cref:C,u,loc,cs,
+  dense:A?100*lev.reduce((s,v,i)=>s+(valid[i]&&v===3?1:0),0)/A:0,lvl:[0,1,2,3].map(k=>A?100*lev.reduce((s,v,i)=>s+(valid[i]&&v===k?1:0),0)/A:0)};
+ paintBase(T);if(T===cur())show();tabsUI();showRes();refUI();if(typeof learnUI==='function'&&T===cur())learnUI();
+}
+function localMetrics(fa,fw,fz,FR,FQ,minA,ring,axialV,lowK){
+ /* a cell counts as non-contact only when it is (almost) completely white: >= lowK of its pixels at level 0 */
+ const N=FR*FQ,val=new Float32Array(N).fill(-1),wz=new Float32Array(N);let nv=0;
+ for(let i=0;i<N;i++)if(fa[i]>=minA&&fa[i]>0){val[i]=fw[i]/fa[i];wz[i]=fz[i]/fa[i];nv++;}
+ const low=i=>val[i]>=0&&wz[i]>=lowK,seen=new Uint8Array(N);let best=[];
+ for(let i=0;i<N;i++){if(seen[i]||!low(i))continue;const st=[i],comp=[];seen[i]=1;
+  while(st.length){const c=st.pop();comp.push(c);const j=Math.floor(c/FQ),k=c%FQ;
+   for(const[da,db]of[[-1,0],[1,0],[0,-1],[0,1]])for(let step=1;step<=2;step++){let a=j+da*step,b=k+db*step;if(ring)b=(b+FQ)%FQ;if(a<0||a>=FR||b<0||b>=FQ)break;const q=a*FQ+b;
+    if(val[q]<0)continue; /* bridge one excluded cell (oil groove) */
+    if(!seen[q]&&low(q)){seen[q]=1;st.push(q);}break;}}
+  if(comp.length>best.length)best=comp;}
+ let ax=0,axLine=null;
+ /* longest chain of low cells along the axis, allowing one-cell sideways drift per step (curved sheets, slanted streaks) */
+ const len=axialV?FR:FQ,wid=axialV?FQ:FR,at=(p,l)=>axialV?p*FQ+l:l*FQ+p,dp=new Int32Array(N),from=new Int32Array(N).fill(-1);let rows=0;
+ for(let p=0;p<len;p++){let any=false;for(let l=0;l<wid;l++){const i=at(p,l);if(val[i]>=0)any=true;if(!low(i))continue;let b=0,bf=-1;
+   for(const back of[1,2]){if(p-back<0)break;for(const d of[-1,0,1]){let q=l+d;if(ring&&!axialV)q=(q+wid)%wid;if(q<0||q>=wid)continue;const j=at(p-back,q);
+     if(back===2&&val[at(p-1,q)]>=0)continue;if(dp[j]>b){b=dp[j];bf=j;}}}
+   dp[i]=b+1;from[i]=bf;if(dp[i]>ax){ax=dp[i];axLine={end:i};}}if(any)rows++;}
+ if(axLine){let i=axLine.end,path=[];while(i>=0){path.push(i);i=from[i];}axLine.path=path.reverse();}
+ ax=rows?100*ax/rows:0;
+ let lowN=0;for(let i=0;i<N;i++)if(low(i))lowN++;
+ return{lowK,wz,FR,FQ,val,nv,lowPct:nv?100*lowN/nv:0,clusterPct:nv?100*best.length/nv:0,cluster:best,axialPct:ax,axLine,axialV};
+}
+function evalT(T){
+ const t=+$('#target').value,ct=+$('#cellT').value,r=T.res,S=T.set,valid=r.cells.filter(c=>c.pct!==null),bad=valid.filter(c=>c.pct<ct),bands=[],ring=S.shape==='ring';
+ for(let j=0;j<r.R;j++){const a=valid.filter(c=>c.j===j);if(a.length>1&&a.every(c=>c.pct<ct))bands.push(ring?'원주 띠 '+(j+1)+'(안쪽부터)':(j+1)+'행');}
+ for(let k=0;k<r.Q;k++){const a=valid.filter(c=>c.k===k);if(a.length>1&&a.every(c=>c.pct<ct))bands.push(ring?'축방향 띠 '+(k+1)+'번 부채꼴':(k+1)+'열');}
+ const clu=r.loc.clusterPct>=+S.clusterMax,axl=r.loc.axialPct>=+S.axialMax;
+ return{t,ct,valid:valid.length,bad:bad.length,bands,clu,axl,min:valid.length?Math.min(...valid.map(c=>c.pct)):null,ok:r.A>0&&r.pct>=t&&!bands.length&&!clu&&!axl};
+}
+
+/* ---------- drawing ---------- */
+function view(){return document.querySelector('input[name=view]:checked').value;}
+function paintBase(T,v,out){
+ v=v||view();const W=T.W,H=T.H,c=out||(T.frame||(T.frame=document.createElement('canvas')));c.width=W;c.height=H;const x=c.getContext('2d');
+ if(v==='orig'||!T.res){x.drawImage(T.orig,0,0);return c;}
+ if(v==='tbl'){drawTable(T,x,0,0,W,H,true);return c;}
+ const im=x.createImageData(W,H),o=im.data,d=T.src.data,m=T.mask,lev=T.res.lev,va=T.res.valid,gv=T.res.groove;
+ for(let i=0,p=0;i<W*H;i++,p+=4){let r=d[p],g=d[p+1],b=d[p+2];
+  if(!m[i]){r*=.35;g*=.35;b*=.35;}
+  else if(gv[i]){r=r*.4+153;g=g*.4+47;b=b*.4+130;}
+  else if(!va[i]){r=r*.4+83;g=g*.4+88;b=b*.4+100;}
+  else if(lev[i]===3){r=r*.45+14;g=g*.45+107;b=b*.45+69;}
+  else if(lev[i]===2){r=r*.45+70;g=g*.45+128;b=b*.45+50;}
+  else if(lev[i]===1){r=r*.45+124;g=g*.45+121;b=b*.45+30;}
+  else{r=r*.5+107;g=g*.5+28;b=b*.5+22;}
+  o[p]=r;o[p+1]=g;o[p+2]=b;o[p+3]=255;}
+ x.putImageData(im,0,0);drawGrid(T,x);drawLocal(T,x);return c;
+}
+function cellRect(T,j,k){const r=T.res,L=r.loc;
+ if(T.set.shape==='ring'){const p=ellPt(T.ring,(j+.5)/L.FR,(k+.5)/L.FQ*2*Math.PI);return{cx:p[0],cy:p[1]};}
+ const[x0,y0]=T.bbox,cs=r.cs;return{x:x0+k*cs,y:y0+j*cs,w:cs,h:cs,cx:x0+(k+.5)*cs,cy:y0+(j+.5)*cs};}
+function drawLocal(T,x){
+ const L=T.res.loc,S=T.set,lw=Math.max(2,T.W/350);if(!L.FR)return;
+ const hot=L.clusterPct>=+S.clusterMax;x.strokeStyle=hot?'#ff9f1a':'rgba(255,159,26,.55)';x.fillStyle=x.strokeStyle;x.lineWidth=lw;
+ L.cluster.forEach(c=>{const q=cellRect(T,Math.floor(c/L.FQ),c%L.FQ);if(q.w)x.strokeRect(q.x+lw/2,q.y+lw/2,q.w-lw,q.h-lw);else{x.beginPath();x.arc(q.cx,q.cy,lw*2.2,0,7);x.fill();}});
+ if(L.axLine&&L.axLine.path&&L.axialPct>=+S.axialMax){x.strokeStyle='#ff2bd6';x.lineWidth=lw*2;x.setLineDash([lw*3,lw*2]);x.beginPath();
+  L.axLine.path.forEach((c,n)=>{const q=cellRect(T,Math.floor(c/L.FQ),c%L.FQ);n?x.lineTo(q.cx,q.cy):x.moveTo(q.cx,q.cy);});x.stroke();x.setLineDash([]);}
+}
+function drawTable(T,x,X,Y,Wd,Hd,bg){
+ const L=T.res.loc;if(bg){x.fillStyle='#fff';x.fillRect(X,Y,Wd,Hd);}if(!L.FR)return;
+ const pad=Math.round(Math.min(Wd,Hd)*.04),cell=Math.max(2,Math.min((Wd-2*pad)/L.FQ,(Hd-2*pad)/L.FR)),gw=cell*L.FQ,gh=cell*L.FR,ox=X+(Wd-gw)/2,oy=Y+(Hd-gh)/2;
+ const inC=new Set(L.cluster);
+ for(let j=0;j<L.FR;j++)for(let k=0;k<L.FQ;k++){const i=j*L.FQ+k,v=L.val[i];
+  x.fillStyle=v<0?'#e9e9e9':L.wz[i]>=L.lowK?'#ffffff':v>=.75?'#6e6e6e':'#a8a8a8';x.fillRect(ox+k*cell,oy+j*cell,cell,cell);}
+ x.strokeStyle='#333';x.lineWidth=Math.max(1,cell/14);for(let j=0;j<=L.FR;j++){x.beginPath();x.moveTo(ox,oy+j*cell);x.lineTo(ox+gw,oy+j*cell);x.stroke();}
+ for(let k=0;k<=L.FQ;k++){x.beginPath();x.moveTo(ox+k*cell,oy);x.lineTo(ox+k*cell,oy+gh);x.stroke();}
+ x.strokeStyle='#ff9f1a';x.lineWidth=Math.max(2,cell/5);inC.forEach(i=>{const j=Math.floor(i/L.FQ),k=i%L.FQ;x.strokeRect(ox+k*cell+x.lineWidth/2,oy+j*cell+x.lineWidth/2,cell-x.lineWidth,cell-x.lineWidth);});
+}
+const ellPt=(g,s,th)=>{const rx=g.ix+s*(g.rx-g.ix),ry=g.iy+s*(g.ry-g.iy),a=th-Math.PI/2;return[g.cx+rx*Math.cos(a),g.cy+ry*Math.sin(a)];};
+function label(x,T,cx,cy,pct,fs,ct){
+ const t=pct.toFixed(0)+'%';x.font='700 '+fs+'px '+F;const tw=x.measureText(t).width+fs*.6;
+ x.fillStyle=pct<ct?'rgba(214,55,43,.92)':'rgba(10,20,40,.78)';x.fillRect(cx-tw/2,cy-fs*.65,tw,fs*1.3);x.fillStyle='#fff';x.fillText(t,cx,cy+fs*.03);
+}
+function drawGrid(T,x){
+ const ct=+$('#cellT').value,r=T.res;x.lineWidth=Math.max(1,T.W/700);x.textAlign='center';x.textBaseline='middle';x.strokeStyle='rgba(255,255,255,.6)';
+ if(T.set.shape==='ring'){const g=T.ring;
+  for(let j=1;j<r.R;j++){const s=j/r.R;x.beginPath();x.ellipse(g.cx,g.cy,g.ix+s*(g.rx-g.ix),g.iy+s*(g.ry-g.iy),0,0,7);x.stroke();}
+  for(let k=0;k<r.Q;k++){const th=k/r.Q*2*Math.PI,a=ellPt(g,0,th),b=ellPt(g,1,th);x.beginPath();x.moveTo(a[0],a[1]);x.lineTo(b[0],b[1]);x.stroke();}
+  const band=Math.min(g.rx-g.ix,g.ry-g.iy)/r.R,fs=Math.max(11,Math.min(band/2.6,(g.ix+g.rx)*Math.PI/r.Q/5,T.W/30));
+  r.cells.forEach(c=>{if(c.pct===null)return;const p=ellPt(g,(c.j+.5)/r.R,(c.k+.5)/r.Q*2*Math.PI);label(x,T,p[0],p[1],c.pct,fs,ct);});
+ }else r.cells.forEach(c=>{x.strokeRect(c.ax,c.ay,c.bx-c.ax,c.by-c.ay);if(c.pct===null)return;
+  label(x,T,(c.ax+c.bx)/2,(c.ay+c.by)/2,c.pct,Math.max(11,Math.min((c.bx-c.ax)/3.4,(c.by-c.ay)/3,T.W/28)),ct);});
+}
+function drawROI(T,x,lw){
+ x.lineWidth=lw;x.setLineDash([]);x.strokeStyle='#ffd23f';
+ if(T.set.shape==='ring'){const g=T.ring;x.beginPath();x.ellipse(g.cx,g.cy,g.rx,g.ry,0,0,7);x.stroke();x.beginPath();x.ellipse(g.cx,g.cy,g.ix,g.iy,0,0,7);x.stroke();}
+ else{poly(x,T.roi);x.stroke();}
+ x.setLineDash([lw*3,lw*2]);x.strokeStyle='#ff4fd8';T.excls.forEach(p=>{poly(x,p);x.stroke();});x.setLineDash([]);
+ [['B',T.refB],['C',T.refC]].forEach(([n,q])=>{if(!q)return;const R=Math.max(4,Math.max(T.W,T.H)*0.012);
+  x.lineWidth=lw*1.6;x.strokeStyle='#000';x.beginPath();x.arc(q[0],q[1],R+lw,0,7);x.stroke();x.strokeStyle='#fff';x.lineWidth=lw;x.beginPath();x.arc(q[0],q[1],R+lw,0,7);x.stroke();
+  const fs=Math.max(14,T.W/45);x.font='700 '+fs+'px '+F;x.textAlign='left';x.textBaseline='middle';x.lineWidth=fs/5;x.strokeStyle='#000';
+  const t=n==='B'?'바탕':'청색';x.strokeText(t,q[0]+R+lw*3,q[1]);x.fillStyle='#fff';x.fillText(t,q[0]+R+lw*3,q[1]);});
+}
+function handles(T){
+ const h=[];
+ if(T.set.shape==='ring'){const g=T.ring;
+  h.push({id:'c',x:g.cx,y:g.cy,set:(x,y)=>{g.cx=x;g.cy=y;}},
+   {id:'or',x:g.cx+g.rx,y:g.cy,set:x=>{g.rx=Math.max(g.ix+10,Math.abs(x-g.cx));}},
+   {id:'ob',x:g.cx,y:g.cy+g.ry,set:(x,y)=>{g.ry=Math.max(g.iy+10,Math.abs(y-g.cy));}},
+   {id:'ir',x:g.cx-g.ix,y:g.cy,set:x=>{g.ix=Math.max(5,Math.min(g.rx-10,Math.abs(x-g.cx)));}},
+   {id:'ib',x:g.cx,y:g.cy-g.iy,set:(x,y)=>{g.iy=Math.max(5,Math.min(g.ry-10,Math.abs(y-g.cy)));}});
+ }else T.roi.forEach((q,i)=>h.push({id:'r'+i,x:q[0],y:q[1],poly:T.roi,i,set:(x,y)=>{T.roi[i]=[x,y];}}));
+ T.excls.forEach((p,j)=>p.forEach((q,i)=>h.push({id:'e'+j+'_'+i,x:q[0],y:q[1],poly:p,i,excl:true,set:(x,y)=>{p[i]=[x,y];}})));
+ if(T.refB)h.push({id:'B',x:T.refB[0],y:T.refB[1],ref:true,set:(x,y)=>{T.refB=[x,y];}});
+ if(T.refC)h.push({id:'C',x:T.refC[0],y:T.refC[1],ref:true,set:(x,y)=>{T.refC=[x,y];}});
+ return h;
+}
+const selH=()=>sel&&handles(cur()).find(h=>h.id===sel);
+function scaleK(T){const b=cv.getBoundingClientRect();return b.width?T.W/b.width:1;}
+function show(){
+ const T=cur();
+ if(!T.img){cv.width=800;cv.height=500;ctx.fillStyle='#141b2d';ctx.fillRect(0,0,800,500);ctx.fillStyle='#c8d0e3';ctx.textAlign='center';ctx.textBaseline='alphabetic';ctx.font='600 30px '+F;
+  ctx.fillText(T.label+' ('+T.sub+') 사진이 없습니다',400,230);ctx.font='22px '+F;ctx.fillText('아래 [촬영] 또는 [앨범에서 선택]',400,275);return;}
+ if(cv.width!==T.W||cv.height!==T.H){cv.width=T.W;cv.height=T.H;}
+ const k=scaleK(T);ctx.drawImage(T.frame,0,0);if(view()==='tbl')return;drawROI(T,ctx,Math.max(2,2.5*k));
+ if(edit)handles(T).forEach(h=>{if(h.ref)return;const s=h.id===sel;ctx.beginPath();ctx.arc(h.x,h.y,(s?13:10)*k,0,7);
+  ctx.fillStyle=s?'#b5803f':(h.excl?'rgba(255,79,216,.9)':'rgba(255,210,63,.9)');ctx.fill();ctx.lineWidth=2*k;ctx.strokeStyle='#0a0f1c';ctx.stroke();});
+ const h=drag&&selH();
+ if(h){const z=3,R=Math.min(T.W,T.H)*.2,cx=h.x<T.W/2?T.W-R-12*k:R+12*k,cy=R+12*k;
+  ctx.save();ctx.beginPath();ctx.arc(cx,cy,R,0,7);ctx.clip();ctx.fillStyle='#000';ctx.fillRect(cx-R,cy-R,2*R,2*R);
+  ctx.translate(cx,cy);ctx.scale(z,z);ctx.translate(-h.x,-h.y);ctx.drawImage(T.orig,0,0);drawROI(T,ctx,Math.max(1,k));ctx.restore();
+  ctx.lineWidth=3*k;ctx.strokeStyle='#fff';ctx.beginPath();ctx.arc(cx,cy,R,0,7);ctx.stroke();
+  ctx.lineWidth=1.5*k;ctx.beginPath();ctx.moveTo(cx-14*k,cy);ctx.lineTo(cx+14*k,cy);ctx.moveTo(cx,cy-14*k);ctx.lineTo(cx,cy+14*k);ctx.stroke();}
+}
+
+/* ---------- panels ---------- */
+function tabsUI(){
+ $('#tabs').innerHTML=TABS.map((T,i)=>{let s='사진 없음',c='';if(T.res){const e=evalT(T);s=T.res.pct.toFixed(1)+'%';c=e.ok?'ok':'ng';}
+  return '<button class="tab'+(i===ai?' act':'')+'" data-i="'+i+'" aria-pressed="'+(i===ai)+'"><b>'+T.label+'</b><span class="'+c+'">'+s+'</span></button>';}).join('');
+}
+const set=(id,v)=>$(id).textContent=v;
+function showRes(){
+ const T=cur();set('#resTitle',T.label+' · '+T.sub);
+ if(!T.res){$('#pct').innerHTML='–<small>%</small>';set('#verdict','사진 없음');$('#verdict').className='verdict';['#kTarget','#kMin','#kBad','#kArea','#kTh','#kClu','#kAx'].forEach(i=>set(i,'–'));set('#warn','');}
+ else{const r=T.res,e=evalT(T);$('#pct').innerHTML=(r.A?r.pct.toFixed(1):'–')+'<small>%</small>';
+  set('#verdict',!r.A?'영역 없음':e.ok?'기준 충족':'기준 미달');$('#verdict').className='verdict '+(e.ok?'ok':'ng');
+  set('#kTarget',e.t+'% 이상');set('#kMin',e.min===null?'–':e.min.toFixed(1)+'%');set('#kBad',e.bad+' / '+e.valid+' (기준 '+e.ct+'%)');
+  set('#kArea','진함 '+r.lvl[3].toFixed(0)+'% · 조금 희미 '+r.lvl[2].toFixed(0)+'% · 많이 희미 '+r.lvl[1].toFixed(0)+'% · 하양 '+r.lvl[0].toFixed(0)+'%');set('#kTh','그루브 제외 '+r.grPct.toFixed(1)+'% · 반사광 제외 '+r.exPct.toFixed(1)+'%');
+  set('#kClu',r.loc.clusterPct.toFixed(1)+'% (한도 '+T.set.clusterMax+'%)');set('#kAx',r.loc.axialPct.toFixed(0)+'% (한도 '+T.set.axialMax+'%)');
+  const sh=r.shot,shw=sh?(sh.clip>3?'사진이 너무 밝게 찍혀 흰 부분이 날아갔습니다('+sh.clip.toFixed(0)+'%). 화면을 눌러 밝기를 낮춘 뒤 다시 찍으세요. ':'')+(sh.white!=null&&sh.white<.2?'사진이 너무 어둡습니다. 밝은 곳에서 그늘 없이 다시 찍으세요. ':''):'';
+  set('#warn',shw+(e.clu?'국부 비접촉 덩어리가 큽니다(주황 표시). ':'')+(e.axl?'축방향으로 길게 이어진 비접촉이 있습니다(분홍 점선). ':'')+(e.bands.length?'띠 형태 비접촉 의심: '+e.bands.join(', ')+'. ':'')+(r.pct<e.t&&r.A?'전체 접촉률이 기준보다 낮습니다. ':'')+(T.refB||r.B.auto?'':'바탕색을 찍지 않아 추정값으로 판독했습니다. [바탕 찍기]로 청색 없는 맨 금속을 찍어 주세요.'));}
+ {const ck=(id,st,txt)=>{const el=$(id);el.className=st==null?'':st?'ok':'ng';el.querySelector('em').textContent=txt;};
+  if(T.res&&T.res.A){const r=T.res,e=evalT(T);ck('#cAll',r.pct>=e.t,r.pct.toFixed(1)+'% (기준 '+e.t+'% 이상)');ck('#cClu',!e.clu,r.loc.clusterPct.toFixed(1)+'% (한도 '+T.set.clusterMax+'%)');ck('#cAx',!e.axl,r.loc.axialPct.toFixed(0)+'% (한도 '+T.set.axialMax+'%)');}
+  else ['#cAll','#cClu','#cAx'].forEach(i=>ck(i,null,'–'));
+  const real=T.img&&T.hash!=='샘플 이미지',st=!real?1:edit?2:3;document.querySelectorAll('#steps span').forEach(sp=>sp.classList.toggle('on',+sp.dataset.s===st));}
+ const done=TABS.filter(t=>t.res),ok=done.filter(t=>evalT(t).ok).length;
+ set('#total','종합: '+done.length+'/3 항목 판독, '+ok+'개 기준 충족'+(done.length===3?(ok===3?' → 전 항목 합격 기준 충족':' → 미달 항목 있음'):''));
+}
+const labTxt=l=>'L'+l[0].toFixed(0)+' a'+l[1].toFixed(1)+' b'+l[2].toFixed(1);
+function labRGB(l){const fy=(l[0]+16)/116,fx=fy+l[1]/500,fz=fy-l[2]/200,inv=t=>t**3>0.008856?t**3:(t-16/116)/7.787;
+ const X=inv(fx)*0.9505,Y=inv(fy),Z=inv(fz)*1.089;const g=c=>{c=Math.max(0,Math.min(1,c));return Math.round(255*(c>0.0031308?1.055*c**(1/2.4)-0.055:12.92*c));};
+ return 'rgb('+g(3.2406*X-1.5372*Y-0.4986*Z)+','+g(-0.9689*X+1.8758*Y+0.0415*Z)+','+g(0.0557*X-0.2040*Y+1.0570*Z)+')';}
+function refUI(){
+ const T=cur();$('#refHint').textContent=T.hint;
+ $('#bPickB').classList.toggle('on',pick==='B');$('#bPickC').classList.toggle('on',pick==='C');
+ $('#bPickB').textContent=pick==='B'?'사진을 탭하세요':'찍기';$('#bPickC').textContent=pick==='C'?'사진을 탭하세요':'찍기';
+ if(!T.res){$('#swB').style.background=labRGB(MAT[T.mat]);set('#txB',MATN[T.mat]+' 추정값');$('#swC').style.background='#1b3a8c';set('#txC','기본 청색 방향');return;}
+ const{B,Cref}=T.res;$('#swB').style.background=B.rgb?'rgb('+B.rgb.join(',')+')':labRGB(B.lab);set('#txB',(T.refB?'현장 지정 ':B.auto?'자동(가장 밝은 종이) ':MATN[T.mat]+' 추정 ')+labTxt(B.lab));
+ $('#swC').style.background=Cref?'rgb('+Cref.rgb.join(',')+')':'#1b3a8c';set('#txC',Cref?'현장 지정 '+labTxt(Cref.lab):'기본 청색 방향 (지정 권장)');
+}
+function loadCtl(){
+ const S=cur().set,ps=presets(cur()),si=ps.findIndex(p=>p[0]==S.dense&&p[1]==S.mid&&p[2]==S.faint);document.querySelectorAll('input[name=strict]').forEach(r=>r.checked=+r.value===si);
+ {const pp=cur().mat==='paper',U=pp?'%':'',pre=pp?'이 탁본 진한 청색 농도의 ':'바탕색과 색차 ';$('#strictHint').textContent=(si>=0?SNAME[si]:'사용자 설정')+': '+pre+S.dense+U+' 이상 = 진함(1), '+S.mid+'~'+S.dense+U+' = 조금 희미(0.6), '+S.faint+'~'+S.mid+U+' = 많이 희미(0.3), 그 아래 = 하얀색(0)';}
+ const pp=cur().mat==='paper';$('#bPickB2').textContent=pp?'흰 종이 찍기':'바탕 찍기';$('#bPickC2').hidden=!pp;$('#bGroove').hidden=!pp;$('#mainBar').classList.toggle('five',pp);
+ ['dense','mid','faint','wm','wf','gw','clusterMax','axialMax','smooth','rows','cols'].forEach(k=>$('#'+k).value=S[k]);$('#hl').checked=!!S.hl;$('#groove').checked=!!S.groove;
+ document.querySelector('input[name=pol][value='+S.pol+']').checked=true;document.querySelector('input[name=shape][value='+S.shape+']').checked=true;
+ $('#polHint').textContent=S.pol==='blue'?'청색이 묻은(전이된) 부위를 접촉으로 셉니다.':'청색이 벗겨진 부위를 접촉으로 셉니다.';syncLabels();
+}
+function syncLabels(){const S=cur().set;const pc=cur().mat==='paper'?'%':'';set('#vDense',(+S.dense).toFixed(1)+pc);set('#vMid',(+S.mid).toFixed(1)+pc);set('#vFaint',(+S.faint).toFixed(1)+pc);set('#vWm','×'+(+S.wm).toFixed(2));const un=cur().mat==='paper'?' (이 탁본 진한 청색 농도의 %)':' (색차)';set('#lDense','진함(1) 기준'+un);set('#lMid','조금 희미 기준'+un);set('#lFaint','많이 희미 기준'+un);set('#vWf','×'+(+S.wf).toFixed(2));set('#vGw',S.gw+'%');set('#vClu',S.clusterMax+'%');set('#vAx',S.axialMax+'%');set('#vSmooth',S.smooth+' px');
+ set('#lRows',S.shape==='ring'?'원주 띠 수 (안→밖)':'구역 행');set('#lCols',S.shape==='ring'?'부채꼴 수 (원주 방향)':'구역 열');}
+function schedule(){if(!raf)raf=requestAnimationFrame(()=>{raf=0;run(cur());});}
+function hint(t){set('#hint',t);}
+function setEdit(on){edit=on&&!!cur().img;setTimeout(showRes,0);sel=null;cv.classList.toggle('edit',edit||!!pick);$('#editBar').hidden=!edit;$('#bEdit').textContent=edit?'완료':'영역 맞추기';$('#bEdit').classList.toggle('on',edit);
+ hint(edit?(cur().set.shape==='ring'?'가운데 점은 링 전체 이동, 바깥·안쪽 점은 크기 조절입니다. 끄는 동안 확대 창이 뜹니다.':'노란 점을 끌어 접촉면 테두리에 맞추세요. 끄는 동안 확대 창이 뜹니다.')+' 기준색 표시도 끌어 옮길 수 있습니다.':'');updEditBtns();show();}
+function updEditBtns(){const h=selH(),ring=cur().set.shape==='ring';$('#bAdd').disabled=ring&&!(h&&h.excl);$('#bDel').disabled=!h||!h.poly||h.poly.length<=3;$('#bExcDel').disabled=!h||!h.excl;}
+
+/* ---------- events ---------- */
+$('#tabs').addEventListener('click',e=>{const b=e.target.closest('.tab');if(!b)return;ai=+b.dataset.i;sel=null;drag=false;pick=null;gEdit=false;$('#bGroove').classList.remove('on');$('#bGroove').textContent='그루브 고치기';loadCtl();if(cur().img)paintBase(cur());tabsUI();showRes();refUI();learnUI();setEdit(false);
+ hint(cur().img?'':cur().label+' 사진을 촬영하세요.');});
+function pt(e){const b=cv.getBoundingClientRect(),T=cur();return[(e.clientX-b.left)*T.W/b.width,(e.clientY-b.top)*T.H/b.height,T.W/b.width];}
+cv.addEventListener('pointerdown',e=>{const T=cur();if(!T.img)return;const[x,y,k]=pt(e);
+ if(gEdit&&T.res){e.preventDefault();const L=(T.gLines||[]).find(l=>{const a=l.vert?y:x,b=l.vert?x:y;return Math.abs(b-(l.s*a+l.c))<=Math.max(14*k,l.w);});
+  if(L){if(L.auto){(T.gDel=T.gDel||[]).push({vert:L.vert,a:L.vert?y:x,b:L.s*(L.vert?y:x)+L.c});hint('그루브 표시를 지웠습니다.');}else{T.gAdd=(T.gAdd||[]).filter(g=>!(g.s===L.s&&g.c===L.c));hint('추가한 그루브를 지웠습니다.');}}
+  else{const g=fitGrooveAt(T,x,y);if(g){(T.gAdd=T.gAdd||[]).push(g);hint('그 자리를 지나는 직선 그루브를 추가했습니다.');}else hint('그 근처에서 흰 직선을 찾지 못했습니다. 그루브 바로 위를 눌러 주세요.');}
+  schedule();return;}
+ if(pick){T['ref'+pick]=[x,y];hint((pick==='B'?'바탕색':'청색')+' 기준을 지정했습니다.');pick=null;cv.classList.toggle('edit',edit);refUI();schedule();e.preventDefault();return;}
+ if(!edit)return;let best=null,bd=28*k;handles(T).forEach(h=>{const d=Math.hypot(h.x-x,h.y-y);if(d<bd){bd=d;best=h;}});
+ sel=best&&best.id;if(best){drag=true;cv.setPointerCapture(e.pointerId);e.preventDefault();}updEditBtns();show();});
+cv.addEventListener('pointermove',e=>{if(!drag)return;const T=cur(),[x,y]=pt(e),h=selH();if(!h)return;h.set(Math.max(0,Math.min(T.W,x)),Math.max(0,Math.min(T.H,y)));show();});
+const up=()=>{if(!drag)return;drag=false;cur().maskDirty=true;show();schedule();};
+cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
+$('#bEdit').onclick=()=>{if(!cur().img){hint('먼저 사진을 촬영하거나 선택하세요.');return;}setEdit(!edit);};
+['B','C'].forEach(n=>$('#bPick'+n).onclick=()=>{if(!cur().img){hint('먼저 사진을 촬영하거나 선택하세요.');return;}pick=pick===n?null:n;cv.classList.toggle('edit',edit||!!pick);refUI();if(pick)cv.scrollIntoView({block:'center',behavior:'smooth'});
+ hint(pick?(n==='B'?(cur().mat==='paper'?'청색이 전혀 없는 흰 종이(오일 그루브나 여백)를 누르세요.':'청색이 묻지 않은 맨 금속(플랜지 끝면, 나사부)을 누르세요.'):(cur().mat==='paper'?'제대로 접촉한 진한 청색 부위를 누르세요. 이 색을 100% 기준으로 삼습니다.':'청색이 고르게 묻은 대표 부위를 누르세요.')):'');});
+$('#bAdd').onclick=()=>{const T=cur(),h=selH();let p,i;
+ if(h&&h.poly){p=h.poly;i=h.i;}else if(T.set.shape!=='ring'){p=T.roi;let L=-1;p.forEach((q,j)=>{const n=p[(j+1)%p.length],d=Math.hypot(n[0]-q[0],n[1]-q[1]);if(d>L){L=d;i=j;}});}else return;
+ const a=p[i],b=p[(i+1)%p.length];p.splice(i+1,0,[(a[0]+b[0])/2,(a[1]+b[1])/2]);sel=(p===T.roi?'r':'e'+T.excls.indexOf(p)+'_')+(i+1);T.maskDirty=true;updEditBtns();schedule();};
+$('#bDel').onclick=()=>{const h=selH();if(!h||!h.poly||h.poly.length<=3)return;h.poly.splice(h.i,1);sel=null;cur().maskDirty=true;updEditBtns();schedule();};
+$('#bExc').onclick=()=>{const T=cur(),cx=T.W/2,cy=T.H*.3,s=Math.min(T.W,T.H)*.07;T.excls.push([[cx-s,cy-s],[cx+s,cy-s],[cx+s,cy+s],[cx-s,cy+s]]);sel='e'+(T.excls.length-1)+'_0';T.maskDirty=true;updEditBtns();schedule();
+ hint('분홍 사각형의 점을 끌어 키홈·반사광·이물 위에 맞추세요.');};
+$('#bGroove').onclick=()=>{if(!cur().img||cur().mat!=='paper')return;gEdit=!gEdit;if(gEdit&&edit)setEdit(false);$('#bGroove').classList.toggle('on',gEdit);$('#bGroove').textContent=gEdit?'그루브 고치기 끝':'그루브 고치기';cv.classList.toggle('edit',gEdit);
+ hint(gEdit?'잘못 잡힌 보라색 줄을 누르면 지워지고, 놓친 그루브 위를 누르면 그 자리를 지나는 직선 그루브가 추가됩니다.':'');};
+$('#bExcDel').onclick=()=>{const T=cur(),h=selH();if(!h||!h.excl)return;T.excls=T.excls.filter(p=>p!==h.poly);sel=null;T.maskDirty=true;updEditBtns();schedule();};
+
+async function onFile(e){
+ const f=e.target.files[0];e.target.value='';if(!f)return;const T=cur();hint('사진을 처리하는 중입니다…');let h='계산 불가';
+ try{const dg=await crypto.subtle.digest('SHA-256',await f.arrayBuffer());h=[...new Uint8Array(dg)].map(b=>b.toString(16).padStart(2,'0')).join('');}catch(_){}
+ const url=URL.createObjectURL(f),img=new Image();
+ img.onload=()=>{setTimeout(()=>{loadImage(T,img,f.name,h,null);URL.revokeObjectURL(url);setEdit(true);
+  hint(T.mat==='paper'?(T.autoRoi?'탁본 위치를 자동으로 잡았습니다. 노란 테두리가 탁본 격자와 맞는지 확인하고, 어긋나면 모서리 점을 끌어 맞추세요.':'노란 모서리 점을 끌어 탁본 격자 테두리에 맞추세요.'):'노란 영역을 접촉면에 맞춘 뒤 [바탕 찍기]로 청색이 없는 맨 금속(플랜지 끝면·나사부)을 찍으세요.');},10);};
+ img.onerror=()=>hint('이미지를 읽지 못했습니다. JPG 또는 PNG 사진인지 확인하세요.');img.src=url;
+}
+$('#fCam').addEventListener('change',onFile);$('#fLib').addEventListener('change',onFile);
+['dense','mid','faint','wm','wf','gw','clusterMax','axialMax','smooth','rows','cols'].forEach(k=>$('#'+k).addEventListener('input',e=>{const S=cur().set;S[k]=+e.target.value;if(k==='dense'){S.mid=Math.min(S.mid,S.dense);S.faint=Math.min(S.faint,S.mid);}if(k==='mid'){S.dense=Math.max(S.dense,S.mid);S.faint=Math.min(S.faint,S.mid);}if(k==='faint'){S.mid=Math.max(S.mid,S.faint);S.dense=Math.max(S.dense,S.mid);}loadCtl();save();schedule();}));
+document.querySelectorAll('input[name=strict]').forEach(r=>r.addEventListener('change',()=>{const p=presets(cur())[+r.value];cur().set.dense=p[0];cur().set.mid=p[1];cur().set.faint=p[2];loadCtl();save();schedule();}));
+$('#bPickB2').onclick=()=>$('#bPickB').click();$('#bPickC2').onclick=()=>$('#bPickC').click();
+$('#groove').addEventListener('change',e=>{cur().set.groove=e.target.checked;save();schedule();});
+$('#hl').addEventListener('change',e=>{cur().set.hl=e.target.checked;save();schedule();});
+document.querySelectorAll('input[name=pol]').forEach(r=>r.addEventListener('change',()=>{cur().set.pol=r.value;loadCtl();save();schedule();}));
+document.querySelectorAll('input[name=shape]').forEach(r=>r.addEventListener('change',()=>{const T=cur();T.set.shape=r.value;if(T.img){T.maskDirty=true;}sel=null;loadCtl();save();schedule();if(edit)setEdit(true);}));
+document.querySelectorAll('input[name=view]').forEach(r=>r.addEventListener('change',()=>{TABS.forEach(T=>T.res&&paintBase(T));show();}));
+['target','cellT'].forEach(k=>$('#'+k).addEventListener('input',()=>{save();TABS.forEach(T=>T.res&&paintBase(T));show();tabsUI();showRes();}));
+['ship','prop','insp'].forEach(k=>$('#'+k).addEventListener('input',()=>{save();$('#infoSum').textContent=$('#ship').value?'· '+$('#ship').value:'';}));
+
+/* ---------- report ---------- */
+function lines(T){const r=T.res,e=evalT(T),S=T.set;return[
+ T.label+' ('+T.sub+'): '+r.pct.toFixed(1)+'% → '+(e.ok?'기준 충족':'기준 미달'),
+ (S.shape==='ring'?'링 '+r.R+'띠×'+r.Q+'부채꼴':'구역 '+r.R+'×'+r.Q)+', 최저 '+(e.min===null?'-':e.min.toFixed(1)+'%')+', 구역 기준 미달 '+e.bad+'/'+e.valid+(e.bands.length?', 띠 형태 비접촉: '+e.bands.join(', '):''),
+ '바탕색 '+(T.refB?'현장 지정 ':'추정 ')+labTxt(r.B.lab)+' / 청색 '+(r.Cref?'현장 지정 '+labTxt(r.Cref.lab):'기본 방향'),
+ '국부: 최대 비접촉 덩어리 '+r.loc.clusterPct.toFixed(1)+'% (한도 '+S.clusterMax+'%), 축방향 연속 비접촉 '+r.loc.axialPct.toFixed(0)+'% (한도 '+S.axialMax+'%)',
+ '판정: '+(S.pol==='blue'?'청색 묻은 곳=접촉':'청색 없는 곳=접촉')+', 진함 ≥'+S.dense+'=1 / 조금 희미 ≥'+S.mid+'='+S.wm+' / 많이 희미 ≥'+S.faint+'='+S.wf+', 판독 단위 '+S.smooth+'px, 그루브 제외 '+r.grPct.toFixed(1)+'%, 반사광 제외 '+r.exPct.toFixed(1)+'%, 제외 영역 '+T.excls.length+'개',
+ calibLine(T),'파일: '+T.fname+' / SHA-256: '+T.hash].filter(Boolean);}
+function head(){return['선박: '+($('#ship').value||'-')+' / 위치: '+($('#prop').value||'-')+' / 검사일: '+($('#date').value||'-'),'입회·판독: '+($('#insp').value||'-')+' / 기준: 전체 '+$('#target').value+'% 이상, 구역 '+$('#cellT').value+'% 이상'];}
+$('#bCopy').onclick=async()=>{const t=['[프로펠러 블루 컨택트 판독]',...head(),''];TABS.forEach(T=>{if(T.res)t.push(...lines(T),'');});t.push('판독 일시: '+new Date().toLocaleString('ko-KR'));
+ try{await navigator.clipboard.writeText(t.join('\n'));set('#copyMsg','복사했습니다.');}catch(_){set('#copyMsg','이 화면에서는 복사가 막혀 있습니다. 보고서 이미지를 저장해 주세요.');}};
+function wrap(x,t,mw){const out=[];let s='';for(const ch of t){if(x.measureText(s+ch).width>mw){out.push(s);s='';}s+=ch;}out.push(s);return out;}
+$('#bReport').onclick=()=>{
+ const done=TABS.filter(T=>T.res);if(!done.length){hint('판독된 항목이 없습니다.');return;}
+ const RW=1600,pad=36,iw=440,tx=pad*3+iw*2,tw=RW-tx-pad,c=document.createElement('canvas'),x=c.getContext('2d');
+ const rows=done.map(T=>{const ih=Math.min(440,iw*T.H/T.W);x.font='400 18px '+F;const L=[];lines(T).slice(1).forEach(l=>L.push(...wrap(x,l,tw)));const lc=T.res.loc,th=lc.FR?Math.min(240,tw*lc.FR/lc.FQ):0;return{T,ih,L,th,h:Math.max(ih+20,70+L.length*26+(th?th+40:0))+50};});
+ const RH=210+rows.reduce((s,r)=>s+r.h,0)+60;c.width=RW;c.height=RH;
+ x.fillStyle='#fff';x.fillRect(0,0,RW,RH);x.fillStyle='#1b3a8c';x.fillRect(0,0,RW,142);x.fillStyle='#b5803f';x.fillRect(0,142,RW,6);
+ x.fillStyle='#fff';x.font='700 38px '+F;x.fillText('프로펠러 블루 컨택트 판독 기록',pad,56);x.font='400 20px '+F;x.fillText(head()[0],pad,92);x.fillText(head()[1],pad,122);
+ const okN=done.filter(T=>evalT(T).ok).length,all=done.length===3&&okN===3;x.textAlign='right';x.font='700 30px '+F;x.fillStyle=all?'#7df0b8':'#ffb3ad';
+ x.fillText(okN+' / '+done.length+' 항목 기준 충족',RW-pad,56);x.font='400 18px '+F;x.fillStyle='#cdd8f5';x.fillText(done.length<3?'판독되지 않은 항목 있음':'Shaft · Boss · 탁본',RW-pad,88);x.textAlign='left';
+ let y=190;rows.forEach(({T,ih,L,th,h})=>{const e=evalT(T),lw=Math.max(2,T.W/400);
+  x.fillStyle='#0f1a2e';x.font='700 24px '+F;x.textBaseline='alphabetic';x.fillText(T.label+' · '+T.sub,pad,y);
+  const a=paintBase(T,'orig',document.createElement('canvas'));drawROI(T,a.getContext('2d'),lw);
+  const b=paintBase(T,'ov',document.createElement('canvas'));drawROI(T,b.getContext('2d'),lw);
+  const w=ih*T.W/T.H;x.drawImage(a,pad,y+14,w,ih);x.drawImage(b,pad*2+iw,y+14,w,ih);
+  x.textBaseline='alphabetic';x.textAlign='left';x.font='700 46px '+F;x.fillStyle=e.ok?'#12a46a':'#d6372b';const pt=T.res.pct.toFixed(1)+'%',pw=x.measureText(pt).width;x.fillText(pt,tx,y+50);
+  x.font='700 20px '+F;x.fillText(e.ok?'기준 충족':'기준 미달',tx+pw+16,y+44);
+  x.fillStyle='#0f1a2e';x.font='400 18px '+F;L.forEach((l,i)=>x.fillText(l,tx,y+88+i*26));
+  if(th){const ty=y+88+L.length*26;x.fillStyle='#566380';x.font='400 15px '+F;x.fillText('접촉 비율 확인표 형식 (진회색 접촉, 흰색 비접촉, 주황 최대 덩어리)',tx,ty);drawTable(T,x,tx,ty+8,tw,th,true);}
+  y+=h;x.fillStyle='#d8dfea';x.fillRect(pad,y-24,RW-pad*2,1);y+=10;});
+ x.fillStyle='#566380';x.font='400 17px '+F;x.fillText('판독 일시: '+new Date().toLocaleString('ko-KR')+' · 각 행 왼쪽 원본+검사 영역, 가운데 판독 결과(초록 접촉 / 빨강 비접촉 / 회색 반사광 제외)',pad,RH-26);
+ lastRep=c;lastRepBlob=null;c.toBlob(b=>{if(lastRep===c)lastRepBlob=b;},'image/jpeg',.92);$('#repImg').src=c.toDataURL('image/jpeg',.9);$('#modal').classList.add('show');$('#bModalClose').focus();
+};
+$('#bModalClose').onclick=()=>$('#modal').classList.remove('show');
+document.addEventListener('keydown',e=>{if(e.key==='Escape')$('#modal').classList.remove('show');});
+window.addEventListener('resize',()=>{if(cur().img)show();});
+
+
+/* ---------- learning (kept on this device; backup file to move it) ---------- */
+const RADII=[0,3,6,10,15],LO=-10,STEP=.5,NB=180;
+let dl=null,canAdmin=true,canWrite=true,myId='',samples=[],calib={},lastRep=null,lastRepBlob=null,lastFit=null;
+const LKEY='pcontact_train_v1',CKEY='pcontact_calib_v1';let storeOK=true;
+function loadLocal(){try{samples=JSON.parse(localStorage.getItem(LKEY)||'[]');calib=JSON.parse(localStorage.getItem(CKEY)||'{}');if(!Array.isArray(samples))samples=[];}catch(_){samples=[];calib={};storeOK=false;}}
+function persist(){try{localStorage.setItem(LKEY,JSON.stringify(samples));localStorage.setItem(CKEY,JSON.stringify(calib));return true;}
+ catch(e){msg('이 기기에 저장하지 못했습니다(저장 공간 부족 또는 브라우저가 저장을 막음). [백업 파일 받기]로 내보내 두세요.');return false;}}
+const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const nearestR=v=>RADII.reduce((a,b)=>Math.abs(b-v)<Math.abs(a-v)?b:a);
+function features(T){const W=T.W,H=T.H,n=W*H,sc=T.res.sc,va=T.res.valid,h={};
+ for(const r of RADII){let sm=sc;if(r>0){const num=box(sc,W,H,r),den=box(va,W,H,r);sm=new Float32Array(n);for(let i=0;i<n;i++)if(va[i])sm[i]=num[i]/den[i];}
+  const hh=new Array(NB).fill(0);for(let i=0;i<n;i++)if(va[i]){let b=Math.floor((sm[i]-LO)/STEP);b=b<0?0:b>=NB?NB-1:b;hh[b]++;}h['r'+r]=hh;}
+ return h;}
+function pctH(hh,dense,mid,faint,wm,wf,pol){if(!Array.isArray(hh))return null;const k=v=>Math.round((v-LO)/STEP),kd=k(dense),km=k(Math.min(mid,dense)),kf=k(Math.min(faint,mid));let a=0,d=0,m=0,f=0;
+ for(let i=0;i<hh.length;i++){const v=+hh[i]||0;a+=v;if(i>=kd)d+=v;else if(i>=km)m+=v;else if(i>=kf)f+=v;}if(!a)return null;const nn=a-d-m-f;
+ return pol==='clear'?100*(nn+wm*f+wf*m)/a:100*(d+wm*m+wf*f)/a;}
+const absT=(x,v)=>x&&x.rel?v/100*(+x.p90||0):v;
+const sDense=x=>+(x.dense!=null?x.dense:x.de)||7,sFaint=x=>x.faint!=null?+x.faint:sDense(x);
+function calibLine(T){const c=calib[T.key];if(!c)return '';const d=new Date(+c.ts||0).toISOString().slice(0,10);
+ const diff=sDense(c)!==+T.set.dense||+c.smooth!==+T.set.smooth;
+ return '보정 기준: 학습 '+(+c.n||0)+'장(합격 '+(+c.pass||0)+'·불합격 '+(+c.fail||0)+'·국부 '+(+c.failLocal||0)+')'+(c.match!=null?', 전체 기준 일치 '+(+c.match)+'/'+((+c.pass||0)+(+c.fail||0)):'')+', '+d+(diff?' (현재 설정은 보정값과 다름)':'');}
+function msg(t){set('#learnMsg',t);}
+function learnUI(){
+ const T=cur(),S=samples.filter(x=>x.tab===T.key),P=S.filter(x=>x.label==='pass').length,Fl=S.filter(x=>x.label==='fail').length,FL=S.filter(x=>x.label==='failLocal').length,I=S.filter(x=>typeof x.insp==='number').length;
+ $('#learnStats').innerHTML='<dt>'+esc(T.label)+' 학습 사진</dt><dd>합격 '+P+' · 불합격 '+Fl+' · 국부 '+FL+'</dd><dt>육안 % 기록</dt><dd>'+I+'장</dd><dt>적용 중인 보정</dt><dd>'+(calib[T.key]?'진한 '+esc(sDense(calib[T.key]))+' · 희미 '+esc(sFaint(calib[T.key]))+' · 단위 '+esc(calib[T.key].smooth)+'px':'없음 (기본값)')+'</dd>';
+ $('#learnSum').textContent='· '+T.label+' '+S.length+'장';
+ const sample=!T.img||T.hash==='샘플 이미지';
+ $('#bSave').disabled=false;$('#bFit').disabled=!S.length;set('#dbState',(storeOK?'학습 데이터는 이 기기(브라우저)에만 저장됩니다. ':'이 화면에서는 기기 저장이 막혀 있습니다. 백업 파일로만 보관하세요. ')+'전체 '+samples.length+'장');
+ $('#bSave').textContent=sample?'실제 사진을 불러오면 저장할 수 있습니다':'이 사진을 학습 데이터로 저장';
+ if(!$('#listBox').hidden)renderList();
+}
+function renderList(){
+ const T=cur(),S=samples.filter(x=>x.tab===T.key).sort((a,b)=>(+b.ts||0)-(+a.ts||0)),r=nearestR(T.set.smooth),t=+$('#target').value;
+ if(!S.length){$('#listBox').innerHTML='<p class="small">아직 저장된 사진이 없습니다.</p>';return;}
+ $('#listBox').innerHTML='<table class="lt"><thead><tr><th>날짜</th><th>판정</th><th>육안</th><th>현재 기준</th><th></th></tr></thead><tbody>'+S.map(x=>{
+  const p=pctH(x.h&&x.h['r'+r],absT(x,+T.set.dense),absT(x,+T.set.mid),absT(x,+T.set.faint),+T.set.wm,+T.set.wf,x.pol),ok=p==null||x.label==='failLocal'?null:(x.label==='pass'?p>=t:p<t);
+  return '<tr><td>'+esc(new Date(+x.ts||0).toISOString().slice(5,10))+'<br><span class="small">'+esc((x.note||x.fname||'').slice(0,18))+'</span></td><td>'+(x.label==='pass'?'합격':x.label==='failLocal'?'국부 불합격':'불합격')+(x.loc?'<br><span class="small">덩어리 '+esc((+x.loc.cluster).toFixed(1))+'% · 축 '+esc((+x.loc.axial).toFixed(0))+'%</span>':'')+'</td><td>'+(typeof x.insp==='number'?esc(x.insp)+'%':'–')+'</td><td class="'+(ok===false?'bad':'')+'">'+(p==null?'–':p.toFixed(1)+'%')+'</td><td>'+(canWrite===false?'':'<button class="xs" data-del="'+esc(x.id)+'" aria-label="삭제">삭제</button>')+'</td></tr>';}).join('')+'</tbody></table>';
+}
+$('#listBox').addEventListener('click',async e=>{const b=e.target.closest('[data-del]');if(!b)return;
+ if(b.dataset.armed!=='1'){b.dataset.armed='1';b.textContent='한 번 더';setTimeout(()=>{b.dataset.armed='';b.textContent='삭제';},3000);return;}
+ samples=samples.filter(x=>x.id!==b.dataset.del);persist();msg('삭제했습니다.');learnUI();});
+$('#bList').onclick=()=>{const L=$('#listBox');L.hidden=!L.hidden;$('#bList').textContent=L.hidden?'목록 보기':'목록 닫기';if(!L.hidden)renderList();};
+$('#bSave').onclick=async()=>{
+ const T=cur();if(!T.img||!T.res){msg('먼저 사진을 촬영하거나 불러오세요.');return;}if(T.hash==='샘플 이미지'){msg('샘플 사진은 저장할 수 없습니다. 실제 사진을 불러오세요.');return;}
+ if(T.mat!=='paper'&&!T.refB){msg('금속 사진은 [바탕 찍기]로 청색 없는 맨 금속을 먼저 찍어야 저장할 수 있습니다.');return;}
+ const lab=document.querySelector('input[name=lab]:checked').value,iv=$('#inspPct').value.trim(),ip=iv===''?null:Math.max(0,Math.min(100,+iv));
+ if(iv!==''&&!isFinite(+iv)){msg('육안 % 는 숫자로 입력하세요.');return;}
+ const doc={tab:T.key,label:lab,insp:ip,note:$('#note').value.slice(0,80),fname:String(T.fname).slice(0,120),hash:T.hash,ship:$('#ship').value.slice(0,60),by:myId||'',ts:Date.now(),
+  pol:T.set.pol,lo:LO,step:STEP,h:features(T),pctAtSave:Math.round(T.res.pct*100)/100,dense:+T.set.dense,mid:+T.set.mid,faint:+T.set.faint,wm:+T.set.wm,wf:+T.set.wf,smooth:+T.set.smooth,
+  loc:{cluster:Math.round(T.res.loc.clusterPct*10)/10,axial:Math.round(T.res.loc.axialPct*10)/10},p90:Math.round(T.res.p90*100)/100,rel:T.mat==='paper',refB:T.res.B.lab.map(v=>Math.round(v*10)/10)};
+ const dup=samples.find(x=>x.tab===T.key&&x.hash===T.hash&&T.hash!=='계산 불가');
+ if(dup){Object.assign(dup,doc);msg('같은 사진이 이미 있어 판정을 새로 고쳤습니다.');}else{samples.push(Object.assign({id:'s'+Date.now().toString(36)+Math.random().toString(36).slice(2,6)},doc));}
+ if(persist()){if(!dup)msg('학습 데이터로 저장했습니다 ('+T.label+' '+samples.filter(x=>x.tab===T.key).length+'장).');$('#inspPct').value='';}
+ learnUI();
+};
+function sepThr(passV,failV,cur){
+ if(!failV.length)return{thr:cur,note:'국부 불합격 사진이 없어 현재값 유지'};
+ const pm=passV.length?Math.max(...passV):0,fm=Math.min(...failV);
+ if(fm>pm)return{thr:Math.round(((pm+fm)/2)*10)/10,note:'합격 최대 '+pm.toFixed(1)+' < 국부 불합격 최소 '+fm.toFixed(1)};
+ return{thr:cur,note:'합격과 국부 불합격이 겹침(합격 최대 '+pm.toFixed(1)+', 국부 불합격 최소 '+fm.toFixed(1)+'), 현재값 유지',bad:true};}
+function fit(tab){
+ const T=TABS.find(x=>x.key===tab),S0=samples.filter(x=>x.tab===tab&&x.h),t=+$('#target').value;
+ const S=S0.filter(x=>x.label!=='failLocal'),P=S.filter(x=>x.label==='pass').length,Fl=S.filter(x=>x.label==='fail').length,I=S.filter(x=>typeof x.insp==='number').length,FL=S0.length-S.length;
+ const ratio=+T.set.faint/(+T.set.dense||1),rm=+T.set.mid/(+T.set.dense||1),wf=+T.set.wf,wm=+T.set.wm,out={S,S0,P,Fl,FL,I,t,tab,ratio,rm,wf,wm};
+ const passLoc=S0.filter(x=>x.label==='pass'&&x.loc),flLoc=S0.filter(x=>x.label==='failLocal'&&x.loc);
+ out.clu=sepThr(passLoc.map(x=>+x.loc.cluster),flLoc.map(x=>+x.loc.cluster),+T.set.clusterMax);
+ out.ax=sepThr(passLoc.map(x=>+x.loc.axial),flLoc.map(x=>+x.loc.axial),+T.set.axialMax);
+ if(!((P&&Fl)||I>=3)){out.overallErr='전체 접촉률 기준은 합격·불합격(전체 부족) 사진이 각각 1장 이상, 또는 육안 % 가 적힌 사진이 3장 이상 있어야 맞출 수 있습니다. (지금 합격 '+P+' · 불합격 '+Fl+' · 육안% '+I+')';
+  if(!FL||!passLoc.length)return{err:out.overallErr+(FL?'':' 국부 한도는 합격과 국부 불합격 사진이 있어야 맞출 수 있습니다.')};return out;}
+ const score=(r,de)=>{let err=0,mae=0,mn=Infinity;S.forEach(x=>{const p=pctH(x.h['r'+r],absT(x,de),absT(x,de*rm),absT(x,de*ratio),wm,wf,x.pol);if(p==null){err++;return;}
+   const sg=x.label==='pass'?p-t:t-p;if(sg<0||(sg===0&&x.label!=='pass'))err++;mn=Math.min(mn,sg);if(typeof x.insp==='number')mae+=Math.abs(p-x.insp);});
+  mae=I?mae/I:0;return{r,de,err,mae,margin:mn,obj:I?err*100+mae:err};};
+ let best=null;for(const r of RADII)for(let k=0;k<=96;k++){const c=score(r,2+k*.5);if(!best||c.obj<best.obj-1e-9||(Math.abs(c.obj-best.obj)<1e-9&&c.margin>best.margin))best=c;}
+ out.best=best;out.now=score(nearestR(T.set.smooth),Math.round(T.set.dense*2)/2);return out;
+}
+$('#bFit').onclick=()=>{
+ const f=fit(cur().key);lastFit=f.err?null:f;
+ if(f.err){$('#fitOut').innerHTML='<p class="warn">'+esc(f.err)+'</p>';return;}
+ let h='';
+ if(f.best){const b=f.best,n=f.S.length,line=(c,nm)=>'<dt>'+nm+'</dt><dd>진함 '+c.de+' · 조금 희미 '+(c.de*f.rm).toFixed(1)+' · 많이 희미 '+(c.de*f.ratio).toFixed(1)+' · 단위 '+c.r+'px → 일치 '+(n-c.err)+'/'+n+(f.I?' · 육안 오차 '+c.mae.toFixed(1)+'%p':'')+'</dd>';
+  h+='<dl class="kv">'+line(f.now,'현재 기준')+line(b,'추천 기준')+'</dl>'+(b.err?'<p class="warn">추천 기준으로도 '+b.err+'장이 판정과 어긋납니다. 해당 사진의 영역·바탕색을 다시 확인하세요.</p>':'');}
+ else h+='<p class="small">'+esc(f.overallErr)+'</p>';
+ h+='<dl class="kv"><dt>덩어리 한도</dt><dd>'+esc(f.clu.thr)+'%</dd><dt></dt><dd class="small">'+esc(f.clu.note)+'</dd><dt>축방향 한도</dt><dd>'+esc(f.ax.thr)+'%</dd><dt></dt><dd class="small">'+esc(f.ax.note)+'</dd></dl>';
+ const n=f.S0.length;if(n<10)h+='<p class="small">학습 사진이 '+n+'장뿐이라 참고용입니다. 합격·불합격을 각각 10장 이상 모으면 믿을 만해집니다.</p>';
+ h+=canAdmin?'<div class="bar" style="grid-template-columns:1fr"><button class="pri" id="bApply">추천 기준을 이 기기에 적용</button></div>':'';
+ $('#fitOut').innerHTML=h;const a=$('#bApply');if(a)a.onclick=applyFit;
+};
+async function applyFit(){
+ const f=lastFit;if(!f)return;const T=TABS.find(x=>x.key===f.tab),b=f.best;$('#bApply').disabled=true;
+ const doc={dense:b?b.de:+T.set.dense,mid:b?Math.round(b.de*f.rm*2)/2:+T.set.mid,faint:b?Math.round(b.de*f.ratio*2)/2:+T.set.faint,wm:f.wm,wf:f.wf,smooth:b?b.r:+T.set.smooth,clusterMax:f.clu.thr,axialMax:f.ax.thr,
+  n:f.S0.length,pass:f.P,fail:f.Fl,failLocal:f.FL,insp:f.I,match:b?f.S.length-b.err:null,mae:b?Math.round(b.mae*10)/10:null,target:f.t,ts:Date.now(),by:myId||''};
+ calib[f.tab]=doc;TABS.find(x=>x.key===f.tab).calibTs=null;if(persist()){msg('보정 기준을 적용했습니다.');$('#fitOut').innerHTML='';applyCalib();learnUI();showRes();}else $('#bApply').disabled=false;
+}
+function applyCalib(){TABS.forEach(T=>{const c=calib[T.key];if(!c||T.calibTs===c.ts)return;T.calibTs=c.ts;
+ const de=sDense(c),fa=sFaint(c),sm=+c.smooth;if(isFinite(de)&&de>=2&&de<=45)T.set.dense=de;if(isFinite(+c.mid)&&+c.mid<=de)T.set.mid=+c.mid;if(isFinite(fa)&&fa>=1&&fa<=de)T.set.faint=Math.min(fa,T.set.mid);if(isFinite(+c.wm)&&c.wm>=0&&c.wm<=1)T.set.wm=+c.wm;if(isFinite(+c.wf)&&c.wf>=0&&c.wf<=1)T.set.wf=+c.wf;if(isFinite(sm)&&sm>=0&&sm<=24)T.set.smooth=sm;
+ if(isFinite(+c.clusterMax)&&c.clusterMax>0)T.set.clusterMax=+c.clusterMax;if(isFinite(+c.axialMax)&&c.axialMax>0)T.set.axialMax=+c.axialMax;if(T.img)run(T);});loadCtl();save();}
+(async()=>{
+ loadLocal();applyCalib();learnUI();showRes();
+ /* iPhone app: hand the file to the iOS share sheet (save to Photos / Files / AirDrop); otherwise a normal download */
+ dl={save:async({filename,data})=>{
+  try{const f=new File([data],filename,{type:data.type||'application/octet-stream'});
+   if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:filename});return{status:'saved'};}}
+  catch(e){if(e&&e.name==='AbortError'){const x=new Error('declined');x.code='declined';throw x;}}const u=URL.createObjectURL(data),a=document.createElement('a');a.href=u;a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),3000);return{status:'saved'};}};
+ $('#bDl').hidden=false;
+})();
+$('#bExport').onclick=async()=>{const data=new Blob([JSON.stringify({app:'propeller-contact',v:1,exported:new Date().toISOString(),samples,calib})],{type:'application/json'});
+ try{await dl.save({filename:'contact_learning_'+new Date().toISOString().slice(0,10)+'.json',data});msg('백업 파일을 저장했습니다.');}catch(e){msg(e&&e.code==='declined'?'':'백업 파일을 저장하지 못했습니다.');}};
+$('#fImport').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
+ try{const o=JSON.parse(await f.text());if(!o||o.app!=='propeller-contact'||!Array.isArray(o.samples))throw 0;
+  let add=0;o.samples.forEach(x=>{if(!x||typeof x!=='object'||!x.h||!['shaft','boss','rub'].includes(x.tab))return;const ex=samples.find(y=>y.id===x.id||(y.hash===x.hash&&y.tab===x.tab&&x.hash!=='계산 불가'));if(!ex){samples.push(x);add++;}});
+  if(o.calib&&typeof o.calib==='object')['shaft','boss','rub'].forEach(k=>{if(o.calib[k]&&typeof o.calib[k]==='object'&&!calib[k])calib[k]=o.calib[k];});
+  if(persist()){applyCalib();learnUI();msg('백업에서 '+add+'장을 가져왔습니다.');}}
+ catch(_){msg('이 판독기의 백업 파일이 아니거나 파일이 손상되었습니다.');}});
+$('#bDl').onclick=()=>{if(!dl||!lastRep)return;const go=async b=>{try{await dl.save({filename:'contact_report_'+($('#date').value||'')+'.jpg',data:b});}
+ catch(err){const c=err&&err.code;if(c==='host_unavailable'||c==='unavailable'){$('#bDl').hidden=true;}set('#dlMsg',c==='declined'?'':'파일로 저장하지 못했습니다. 이미지를 길게 눌러 저장하세요.');}};if(lastRepBlob)go(lastRepBlob);else lastRep.toBlob(go,'image/jpeg',.92);};
+
+/* ---------- synthetic samples ---------- */
+function sample0(kind){
+ const W=1000,H=800,c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');let s=kind.length*7+3;const rnd=()=>(s=(s*16807)%2147483647)/2147483647;
+ const blob=(px,py,k)=>{x.beginPath();x.ellipse(px,py,(5+rnd()*16)*k,(3+rnd()*9)*k,rnd()*3,0,7);x.fill();};
+ const teal=()=>'rgba('+(15+rnd()*20|0)+','+(70+rnd()*30|0)+','+(110+rnd()*40|0)+','+(.55+rnd()*.35).toFixed(2)+')';
+ if(kind==='boss'){
+  const g=x.createRadialGradient(500,400,100,500,400,620);g.addColorStop(0,'#b89058');g.addColorStop(1,'#d9b87c');x.fillStyle=g;x.fillRect(0,0,W,H);
+  x.save();x.beginPath();x.ellipse(500,400,350,350,0,0,7);x.clip();x.fillStyle='#a8834e';x.fillRect(0,0,W,H);
+  for(let i=0;i<2600;i++){const a=rnd()*6.283,r=140+rnd()*210,px=500+r*Math.cos(a),py=400+r*Math.sin(a);if(a>5.2&&a<5.9&&r>250&&rnd()<.75)continue;x.fillStyle=teal();blob(px,py,1);}
+  x.strokeStyle='rgba(240,235,220,.85)';x.lineWidth=2;for(let r=160;r<350;r+=34){x.beginPath();x.arc(500,400,r,0,7);x.stroke();}
+  x.fillStyle='#2a2d33';x.beginPath();x.arc(500,400,130,0,7);x.fill();x.restore();
+  return{c,ring:{cx:500,cy:400,rx:345,ry:345,ix:138,iy:138},B:[70,60],C:null};
+ }
+ if(kind==='shaft'){
+  x.fillStyle='#d8d3c4';x.fillRect(0,0,W,H);const g=x.createLinearGradient(330,0,670,0);g.addColorStop(0,'#5d636b');g.addColorStop(.5,'#c9ced6');g.addColorStop(1,'#5d636b');
+  x.fillStyle=g;x.fillRect(330,30,340,700);x.save();x.beginPath();x.rect(330,30,340,650);x.clip();
+  for(let i=0;i<2300;i++){const px=330+rnd()*340,py=30+rnd()*650;if(py<140&&px>560&&rnd()<.8)continue;x.fillStyle=teal();blob(px,py,1);}
+  x.strokeStyle='rgba(10,40,120,.9)';x.lineWidth=3;for(let y=60;y<680;y+=38){x.beginPath();x.moveTo(330,y);x.lineTo(670,y);x.stroke();}
+  x.fillStyle='rgba(255,255,255,.9)';x.fillRect(505,30,16,650);x.restore();
+  x.strokeStyle='#888';x.lineWidth=2;for(let y=690;y<730;y+=6){x.beginPath();x.moveTo(330,y);x.lineTo(670,y);x.stroke();}
+  return{c,roi:[[345,40],[655,40],[655,670],[345,670]],B:[420,710],C:null};
+ }
+ x.fillStyle='#5a3b22';x.fillRect(0,0,W,H);x.fillStyle='#f4f3ee';x.fillRect(120,40,760,740);x.fillStyle='#333';x.font='600 26px sans-serif';x.fillText('INSPECTION REPORT (탁본)',140,90);
+ x.save();x.beginPath();x.rect(150,140,700,620);x.clip();
+ for(let i=0;i<4200;i++){const px=150+rnd()*700,py=140+rnd()*620;if(py>520&&py<600&&rnd()<.7)continue;x.fillStyle=teal();blob(px,py,.8);}
+ x.fillStyle='#f4f3ee';for(let y=200;y<760;y+=95)x.fillRect(150,y,700,6);x.restore();
+ return{c,roi:[[155,145],[845,145],[845,755],[155,755]],B:[135,400],C:null};
+}
+$('#date').value=new Date().toISOString().slice(0,10);
+TABS.forEach(T=>{const p=sample0(T.key);loadImage(T,p.c,'sample-'+T.key+'.png','샘플 이미지',p);});
+loadCtl();tabsUI();showRes();refUI();show();hint('합성 샘플 3장이 판독된 상태입니다. 항목 탭을 고르고 [촬영]으로 실제 사진을 찍으세요.');
+}
+
+</script>
+<script>if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));</script>
+</body></html>
