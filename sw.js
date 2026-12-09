@@ -1,6 +1,6 @@
 // Offline cache: the app works without signal on site after the first open.
 // Bump VERSION whenever index.html changes so phones pick up the new copy.
-const VERSION = 'contact-v2';
+const VERSION = 'contact-v3';
 const FILES = ['./', './index.html', './manifest.webmanifest',
   './apple-touch-icon.png', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', e => {
