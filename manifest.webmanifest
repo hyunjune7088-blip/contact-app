@@ -1,6 +1,6 @@
 {
-  "name": "프로펠러 블루 컨택트 판독기",
-  "short_name": "컨택트 판독",
+  "name": "Propeller Contact 판독기",
+  "short_name": "Contact 판독",
   "lang": "ko",
   "start_url": "./",
   "scope": "./",
